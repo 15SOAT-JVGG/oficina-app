@@ -16,6 +16,8 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.command.ChangeWork
 import br.com.fiap.postech.soat16.fase1.workorder.application.command.OpenWorkOrderCommand;
 import br.com.fiap.postech.soat16.fase1.workorder.application.mapper.WorkOrderMapper;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateProgressPort;
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort;
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateSubmissionPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderEventJournalPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderNotificationPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderParticipantLookupPort;
@@ -26,9 +28,11 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.result.OpenWorkOrd
 import br.com.fiap.postech.soat16.fase1.workorder.application.result.WorkOrderMetricsResult;
 import br.com.fiap.postech.soat16.fase1.workorder.application.result.WorkOrderResult;
 import br.com.fiap.postech.soat16.fase1.workorder.application.result.WorkOrderTrackingResult;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.InvalidWorkOrderStatusTransitionException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.WorkOrderNotFoundException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrder;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrderTrackingToken;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.integration.EstimateProjection;
 
 import io.quarkus.hibernate.reactive.panache.common.WithSession;
@@ -42,6 +46,8 @@ public class WorkOrderService {
     private final WorkOrderPersistencePort repository;
     private final WorkOrderEventJournalPort eventJournal;
     private final EstimateProgressPort estimateProgress;
+    private final EstimateSubmissionPort estimateSubmission;
+    private final EstimateReservationResultPort reservationResults;
     private final WorkOrderParticipantLookupPort participants;
     private final WorkOrderMapper mapper;
     private final WorkOrderNotificationPort notificationService;
@@ -105,6 +111,38 @@ public class WorkOrderService {
         return repository.findByWorkOrderId(id).onItem().ifNull().failWith(WorkOrderNotFoundException::new)
                 .flatMap(order -> repository.saveWithHistory(order, order.transitionTo(request.status(), false, now)))
                 .flatMap(saved -> notifyProgress(saved, now).replaceWith(saved)).map(mapper::toResult);
+    }
+
+    @WithTransaction
+    public Uni<EstimateSubmissionPort.Outcome> submitEstimate(UUID id) {
+        return repository.findByWorkOrderId(id).onItem().ifNull().failWith(WorkOrderNotFoundException::new)
+                .flatMap(order -> {
+                    if (order.getStatus() != WorkOrderStatus.DIAGNOSIS) {
+                        return Uni.createFrom().failure(new InvalidWorkOrderStatusTransitionException(
+                                "An estimate can only be submitted while the work order is in DIAGNOSIS"));
+                    }
+                    return estimateSubmission.submit(id).flatMap(outcome -> outcome == EstimateSubmissionPort.Outcome.NOT_READY
+                            ? Uni.createFrom().failure(new InvalidWorkOrderStatusTransitionException(
+                                    "A Billing estimate must be created before requesting a reservation"))
+                            : Uni.createFrom().item(outcome));
+                });
+    }
+
+    @WithTransaction
+    public Uni<EstimateReservationResultPort.Outcome> applyReservationResult(
+            EstimateReservationResultPort.Event event) {
+        return reservationResults.record(event).flatMap(outcome -> {
+            if (outcome != EstimateReservationResultPort.Outcome.APPLIED
+                    || !"parts.reserved".equals(event.type())) {
+                return Uni.createFrom().item(outcome);
+            }
+            return repository.findByWorkOrderId(event.workOrderId())
+                    .onItem().ifNull().failWith(WorkOrderNotFoundException::new)
+                    .flatMap(order -> repository.saveWithHistory(order,
+                            order.transitionTo(WorkOrderStatus.WAITING_APPROVAL, false,
+                                    LocalDateTime.now(ZoneId.systemDefault()))))
+                    .replaceWith(outcome);
+        });
     }
 
     @WithSession

@@ -5,9 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
 import java.util.UUID;
@@ -55,8 +55,8 @@ class OutboxPublisherIT {
         UUID second = UUID.randomUUID();
         addEvent(order, first);
         addEvent(order, second);
-        when(transport.publish(any())).thenReturn(Uni.createFrom().failure(new IllegalStateException("broker indisponível")),
-                Uni.createFrom().voidItem(), Uni.createFrom().voidItem());
+        doReturn(Uni.createFrom().failure(new IllegalStateException("broker indisponível")),
+                Uni.createFrom().voidItem(), Uni.createFrom().voidItem()).when(transport).publish(any());
         assertThrows(IllegalStateException.class, () -> await(publisher::publishNext));
         // A nova instância não mantém estado em memória: a retomada usa a outbox já confirmada.
         publisher = new OutboxPublisher(transport);
@@ -80,7 +80,7 @@ class OutboxPublisherIT {
         addEvent(firstOrder, first);
         addEvent(firstOrder, second);
         addEvent(UUID.randomUUID(), other);
-        when(transport.publish(any())).thenReturn(Uni.createFrom().voidItem());
+        doReturn(Uni.createFrom().voidItem()).when(transport).publish(any());
         try (Connection connection = dataSource.getConnection()) {
             connection.setAutoCommit(false);
             try (var lock = connection.prepareStatement("""

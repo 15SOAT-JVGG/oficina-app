@@ -22,18 +22,20 @@ class LocalGatewayIT {
         try (Network network = Network.newNetwork();
                 var app = upstream(network, "app", "os");
                 var billing = upstream(network, "billing", "billing");
+                var execution = upstream(network, "execution", "execution");
                 var gateway = new GenericContainer<>(NGINX).withNetwork(network).withExposedPorts(8080)
                         .withCopyFileToContainer(MountableFile.forHostPath(Path.of("infra/gateway/nginx.conf")),
                                 "/etc/nginx/nginx.conf")) {
             app.start();
             billing.start();
+            execution.start();
             gateway.start();
             String base = "http://" + gateway.getHost() + ":" + gateway.getMappedPort(8080);
             assertEquals("billing", get(base, "/admin/parts").body());
             assertEquals("billing", get(base, "/admin/parts/example").body());
             assertEquals("billing", get(base, "/admin/services/example").body());
             assertEquals("os", get(base, "/v1/work-orders").body());
-            assertEquals("os", get(base, "/admin/parts/example/stock").body());
+            assertEquals("execution", get(base, "/admin/parts/example/stock").body());
             assertEquals("os", get(base, "/admin/parts/low-stock").body());
         }
     }

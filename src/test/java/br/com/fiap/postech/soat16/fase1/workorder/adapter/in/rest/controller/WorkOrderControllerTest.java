@@ -26,8 +26,6 @@ import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.Pageab
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableResponseDto;
 import br.com.fiap.postech.soat16.fase1.shared.application.result.PagedResult;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.WorkOrderRestMapper;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.EstimateItemRequestDto;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.EstimateRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderCloseRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderServiceRequestDto;
@@ -203,17 +201,19 @@ class WorkOrderControllerTest {
     @DisplayName("fluxos legados respondem 503 sem invocar o serviço")
     void legacyFlowsAreUnavailable() {
         UUID estimate = UUID.randomUUID();
-        var create = new EstimateRequestDto(List.of(new EstimateItemRequestDto(UUID.randomUUID(), 1, BigDecimal.TEN)));
         var labor = new WorkOrderServiceRequestDto("Serviço", BigDecimal.TEN, null);
         var close = new WorkOrderCloseRequestDto(BigDecimal.TEN);
         var status = new WorkOrderStatusUpdateRequestDto(WorkOrderStatus.WAITING_APPROVAL);
-        assertUnavailable(() -> controller.createEstimate(FIXED_UUID, create).await().indefinitely());
+        when(service.submitEstimate(FIXED_UUID)).thenReturn(Uni.createFrom().item(
+                br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateSubmissionPort.Outcome.SUBMITTED));
+        var accepted = controller.createEstimate(FIXED_UUID).await().indefinitely();
+        assertEquals(202, accepted.getStatus());
         assertUnavailable(() -> controller.approveEstimate(FIXED_UUID, estimate).await().indefinitely());
         assertUnavailable(() -> controller.rejectEstimate(FIXED_UUID, estimate).await().indefinitely());
         assertUnavailable(() -> controller.addService(FIXED_UUID, labor).await().indefinitely());
         assertUnavailable(() -> controller.close(FIXED_UUID, close).await().indefinitely());
         assertUnavailable(() -> controller.updateStatus(FIXED_UUID, status).await().indefinitely());
-        org.mockito.Mockito.verifyNoInteractions(service);
+        org.mockito.Mockito.verify(service).submitEstimate(FIXED_UUID);
     }
 
     private void assertUnavailable(org.junit.jupiter.api.function.Executable action) {

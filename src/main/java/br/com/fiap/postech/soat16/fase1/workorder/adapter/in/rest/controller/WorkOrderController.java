@@ -23,7 +23,6 @@ import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.exception.LegacyF
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableRequestDto;
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.WorkOrderRestMapper;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.EstimateRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderCloseRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderServiceRequestDto;
@@ -99,9 +98,8 @@ public class WorkOrderController implements WorkOrderControllerDocs {
     @POST
     @Path("/{id}/estimate")
     @Override
-    public Uni<Response> createEstimate(@PathParam("id") UUID id,
-                                         @RequestBody @Valid EstimateRequestDto dto) {
-        return LegacyFlowUnavailable.response();
+    public Uni<Response> createEstimate(@PathParam("id") UUID id) {
+        return service.submitEstimate(id).replaceWith(Response.accepted().build());
     }
 
     @PATCH

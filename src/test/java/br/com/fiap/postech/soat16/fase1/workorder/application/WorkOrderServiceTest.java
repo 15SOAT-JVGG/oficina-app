@@ -34,6 +34,8 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.command.ChangeWork
 import br.com.fiap.postech.soat16.fase1.workorder.application.command.OpenWorkOrderCommand;
 import br.com.fiap.postech.soat16.fase1.workorder.application.mapper.WorkOrderMapper;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateProgressPort;
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort;
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateSubmissionPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderEventJournalPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderNotificationPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderParticipantLookupPort;
@@ -68,6 +70,12 @@ class WorkOrderServiceTest {
     private EstimateProgressPort estimateProgress;
 
     @Mock
+    private EstimateSubmissionPort estimateSubmission;
+
+    @Mock
+    private EstimateReservationResultPort reservationResults;
+
+    @Mock
     private WorkOrderParticipantLookupPort participants;
 
     @Mock
@@ -92,7 +100,7 @@ class WorkOrderServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new WorkOrderService(repository, eventJournal, estimateProgress, participants,
+        service = new WorkOrderService(repository, eventJournal, estimateProgress, estimateSubmission, reservationResults, participants,
                 mapper, notificationService, trackingTokenSignature);
 
         lenient().when(estimateProgress.findProgress(any())).thenReturn(Uni.createFrom().nullItem());
@@ -153,6 +161,92 @@ class WorkOrderServiceTest {
 
             assertThrows(WorkOrderNotFoundException.class,
                     () -> service.findById(WORK_ORDER_ID).await().indefinitely());
+        }
+    }
+
+    @Nested
+    @DisplayName("estimate reservation")
+    class EstimateReservation {
+        @Test
+        void submitsEstimateAsynchronouslyDuringDiagnosis() {
+            entity.setStatus(WorkOrderStatus.DIAGNOSIS);
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+            when(estimateSubmission.submit(WORK_ORDER_ID))
+                    .thenReturn(Uni.createFrom().item(EstimateSubmissionPort.Outcome.SUBMITTED));
+
+            var result = service.submitEstimate(WORK_ORDER_ID).await().indefinitely();
+
+            assertEquals(EstimateSubmissionPort.Outcome.SUBMITTED, result);
+            verify(estimateSubmission).submit(WORK_ORDER_ID);
+        }
+
+        @Test
+        void acceptsReservationAndMovesOrderToWaitingApproval() {
+            entity.setStatus(WorkOrderStatus.DIAGNOSIS);
+            UUID estimateId = UUID.randomUUID();
+            var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "parts.reserved", WORK_ORDER_ID,
+                    UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                    estimateId, null, null);
+            when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+            when(repository.saveWithHistory(org.mockito.ArgumentMatchers.eq(entity), any()))
+                    .thenAnswer(invocation -> Uni.createFrom().item((WorkOrder) invocation.getArgument(0)));
+
+            var result = service.applyReservationResult(event).await().indefinitely();
+
+            assertEquals(EstimateReservationResultPort.Outcome.APPLIED, result);
+            verify(repository).saveWithHistory(org.mockito.ArgumentMatchers.eq(entity), any());
+        }
+
+        @Test
+        void cancellationKeepsOrderInDiagnosisAndStoresFailureResult() {
+            entity.setStatus(WorkOrderStatus.DIAGNOSIS);
+            UUID estimateId = UUID.randomUUID();
+            var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "estimate.cancelled", WORK_ORDER_ID,
+                    UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                    null, "INSUFFICIENT_STOCK", "Insufficient stock");
+            when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+
+            var result = service.applyReservationResult(event).await().indefinitely();
+
+            assertEquals(EstimateReservationResultPort.Outcome.APPLIED, result);
+            assertEquals(WorkOrderStatus.DIAGNOSIS, entity.getStatus());
+            verify(repository, never()).saveWithHistory(any(), any());
+        }
+
+        @Test
+        void duplicateReservationResultDoesNotChangeWorkOrder() {
+            UUID estimateId = UUID.randomUUID();
+            var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "parts.reserved", WORK_ORDER_ID,
+                    UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                    estimateId, null, null);
+            when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.DUPLICATE));
+
+            var result = service.applyReservationResult(event).await().indefinitely();
+
+            assertEquals(EstimateReservationResultPort.Outcome.DUPLICATE, result);
+            verify(repository, never()).findByWorkOrderId(any());
+        }
+
+        @Test
+        void submissionRequiresDiagnosisStatus() {
+            entity.setStatus(WorkOrderStatus.RECEIVED);
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+
+            assertThrows(InvalidWorkOrderStatusTransitionException.class,
+                    () -> service.submitEstimate(WORK_ORDER_ID).await().indefinitely());
+            verify(estimateSubmission, never()).submit(any());
+        }
+
+        @Test
+        void submissionRejectsWhenBillingEstimateIsNotReady() {
+            entity.setStatus(WorkOrderStatus.DIAGNOSIS);
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+            when(estimateSubmission.submit(WORK_ORDER_ID))
+                    .thenReturn(Uni.createFrom().item(EstimateSubmissionPort.Outcome.NOT_READY));
+
+            assertThrows(InvalidWorkOrderStatusTransitionException.class,
+                    () -> service.submitEstimate(WORK_ORDER_ID).await().indefinitely());
         }
     }
 

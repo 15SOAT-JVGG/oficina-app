@@ -569,8 +569,8 @@ class WorkOrderControllerIT {
 
 
         @Test
-        @DisplayName("deve retornar 400 quando a lista de itens está vazia")
-        void shouldReturn400WhenItemsEmpty() {
+        @DisplayName("deve retornar 422 quando o orçamento ainda não está pronto")
+        void shouldReturn422WhenEstimateIsNotReady() {
             UUID workOrderId = createWorkOrder(seedCustomer(), seedVehicle());
 
             given()
@@ -579,7 +579,7 @@ class WorkOrderControllerIT {
             .when()
                     .post(WORK_ORDERS_PATH + "/" + workOrderId + "/estimate")
             .then()
-                    .statusCode(400);
+                    .statusCode(422);
         }
 
     }

@@ -39,6 +39,7 @@ import br.com.fiap.postech.soat16.fase1.shared.test.infrastructure.PostgresTestR
 import br.com.fiap.postech.soat16.fase1.vehicle.adapter.out.persistence.VehicleRepository;
 import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.Vehicle;
 import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.enums.VehicleType;
+import br.com.fiap.postech.soat16.fase1.workorder.application.WorkOrderService;
 
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -62,6 +63,7 @@ class WorkOrderAsyncFlowIT {
     @Inject EstimateResultDecoder decoder;
     @Inject EstimateResultJournal journal;
     @Inject ObjectMapper mapper;
+    @Inject WorkOrderService workOrderService;
 
     @Test
     void opensOverHttpPublishesAndReflectsBillingFailure() throws Exception {
@@ -110,7 +112,7 @@ class WorkOrderAsyncFlowIT {
                 transport.topicArn = Optional.of("arn:aws:sns:us-east-1:000000000000:os-events.fifo");
                 transport.client = SnsAsyncClient.builder().endpointOverride(endpoint).region(Region.US_EAST_1)
                         .credentialsProvider(credentials).build();
-                var consumer = new SqsEstimateConsumer(decoder, journal);
+                var consumer = new SqsEstimateConsumer(decoder, journal, workOrderService);
                 String billingQueue = sqs.getQueueUrl(builder -> builder.queueName("billing-events.fifo")).queueUrl();
                 String osQueue = sqs.getQueueUrl(builder -> builder.queueName("os-events.fifo")).queueUrl();
                 consumer.queueUrl = Optional.of(osQueue);
@@ -142,6 +144,8 @@ class WorkOrderAsyncFlowIT {
                     var opened = mapper.readTree(sent.getFirst().body());
                     assertEquals(order, opened.path("workOrderId").asText());
                     assertEquals(attempted.getValue().eventId().toString(), opened.path("eventId").asText());
+                    sqs.deleteMessage(builder -> builder.queueUrl(billingQueue)
+                            .receiptHandle(sent.getFirst().receiptHandle()));
                     var schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(mapper.readTree(
                             Path.of("docs/events/v1/work-order-opened.schema.json").toFile()));
                     assertTrue(schema.validate(opened).isEmpty());
@@ -158,6 +162,70 @@ class WorkOrderAsyncFlowIT {
                     given().auth().oauth2(token).when().get("/v1/work-orders/" + order).then().statusCode(200)
                             .body("estimateProgress", org.hamcrest.Matchers.equalTo("FALHOU"))
                             .body("estimateFailureReason", org.hamcrest.Matchers.equalTo("Peça não encontrada"));
+
+                    String secondOrder = given().auth().oauth2(token).contentType("application/json").body(request)
+                            .when().post("/v1/work-orders").then().statusCode(201)
+                            .extract().path("workOrder.workOrderId");
+                    for (int attempt = 0; attempt < 200; attempt++) {
+                        if (!await(publisher::publishNext)) {
+                            break;
+                        }
+                    }
+                    var secondOpeningMessage = sqs.receiveMessage(builder -> builder.queueUrl(billingQueue)
+                            .waitTimeSeconds(10).maxNumberOfMessages(10)).messages().getFirst();
+                    var opening = mapper.readTree(secondOpeningMessage.body());
+                    ObjectNode created = (ObjectNode) mapper.readTree(
+                            Path.of("docs/events/v1/estimate-created.example.json").toFile());
+                    UUID estimateId = UUID.randomUUID();
+                    UUID catalogPart = UUID.randomUUID();
+                    created.put("eventId", UUID.randomUUID().toString());
+                    created.put("workOrderId", secondOrder);
+                    created.put("causationId", opening.path("eventId").asText());
+                    created.put("sagaId", opening.path("sagaId").asText());
+                    created.put("correlationId", opening.path("correlationId").asText());
+                    ObjectNode estimateData = (ObjectNode) created.get("data");
+                    estimateData.put("estimateId", estimateId.toString());
+                    var partSnapshot = mapper.createObjectNode().put("catalogItemId", catalogPart.toString())
+                            .put("name", "Pastilha").put("quantity", 2).put("unitPrice", 10.0);
+                    estimateData.withArray("parts").add(partSnapshot);
+                    sqs.sendMessage(builder -> builder.queueUrl(osQueue).messageBody(created.toString())
+                            .messageGroupId(secondOrder).messageDeduplicationId(UUID.randomUUID().toString()));
+                    await(consumer::receive);
+                    given().auth().oauth2(token).contentType("application/json")
+                            .body("{\"status\":\"DIAGNOSIS\"}")
+                            .when().patch("/v1/work-orders/" + secondOrder + "/status").then().statusCode(200);
+                    given().auth().oauth2(token).contentType("application/json")
+                            .when().post("/v1/work-orders/" + secondOrder + "/estimate")
+                            .then().statusCode(202);
+                    Object[] reservationOutbox = await(() -> Panache.withSession(() -> Panache.getSession()
+                            .flatMap(session -> session.createNativeQuery("""
+                                    SELECT event_id, CAST(payload AS text) FROM oficina_mecanica.work_order_outbox
+                                    WHERE work_order_id = :id
+                                      AND event_type = 'work-order.estimate-submission-requested'
+                                    """, Object[].class).setParameter("id", UUID.fromString(secondOrder)).getSingleResult())));
+                    UUID requestEventId = (UUID) reservationOutbox[0];
+                    var reservationRequest = mapper.readTree((String) reservationOutbox[1]);
+                    assertEquals("work-order.estimate-submission-requested", reservationRequest.path("type").asText());
+                    assertEquals(estimateId.toString(), reservationRequest.path("data").path("reservationId").asText());
+                    assertEquals(catalogPart.toString(), reservationRequest.path("data").path("parts").get(0).path("partId").asText());
+                    var reservationSchema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(
+                            mapper.readTree(Path.of("docs/events/v1/work-order-estimate-submission-requested.schema.json").toFile()));
+                    assertTrue(reservationSchema.validate(reservationRequest).isEmpty());
+                    ObjectNode reserved = (ObjectNode) mapper.readTree(
+                            Path.of("docs/events/v1/parts-reserved.example.json").toFile());
+                    reserved.put("eventId", UUID.randomUUID().toString());
+                    reserved.put("workOrderId", secondOrder);
+                    reserved.put("causationId", requestEventId.toString());
+                    reserved.put("sagaId", reservationRequest.path("sagaId").asText());
+                    reserved.put("correlationId", reservationRequest.path("correlationId").asText());
+                    ObjectNode reservedData = (ObjectNode) reserved.get("data");
+                    reservedData.put("estimateId", estimateId.toString());
+                    reservedData.put("reservationId", estimateId.toString());
+                    sqs.sendMessage(builder -> builder.queueUrl(osQueue).messageBody(reserved.toString())
+                            .messageGroupId(secondOrder).messageDeduplicationId(UUID.randomUUID().toString()));
+                    await(consumer::receive);
+                    given().auth().oauth2(token).when().get("/v1/work-orders/" + secondOrder).then().statusCode(200)
+                            .body("status", org.hamcrest.Matchers.equalTo("WAITING_APPROVAL"));
                 } finally {
                     consumer.close();
                     transport.close();

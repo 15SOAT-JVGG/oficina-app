@@ -100,19 +100,51 @@ services:
     networks:
       - oficina_mecanica_net
 
+  execution:
+    build:
+      context: ../oficina-execution
+      dockerfile: Dockerfile
+    image: oficina-execution:local
+    depends_on:
+      jwt-keys:
+        condition: service_completed_successfully
+      localstack:
+        condition: service_healthy
+    volumes:
+      - jwt_keys:/run/secrets:ro
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_REGION: us-east-1
+      JWT_ISSUER: oficina-api
+      JWT_PUBLIC_KEY_LOCATION: file:/run/secrets/publicKey.pem
+      DYNAMODB_ENDPOINT: http://localstack:4566
+      DYNAMODB_TABLE: oficina-execution-stock-homolog
+      DYNAMODB_RESERVATIONS_TABLE: oficina-execution-reservations
+      DYNAMODB_INBOX_TABLE: oficina-execution-inbox
+      DYNAMODB_OUTBOX_TABLE: oficina-execution-outbox
+      EXECUTION_EVENTS_SQS_QUEUE_URL: http://localstack:4566/queue/us-east-1/000000000000/execution-events.fifo
+      EXECUTION_EVENTS_SQS_ENDPOINT: http://localstack:4566
+      EXECUTION_EVENTS_SNS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:execution-events.fifo
+      EXECUTION_EVENTS_SNS_ENDPOINT: http://localstack:4566
+    networks:
+      - oficina_mecanica_net
+
 
   localstack:
     image: localstack/localstack:3.8
     environment:
-      SERVICES: sns,sqs
+      SERVICES: sns,sqs,dynamodb
       AWS_DEFAULT_REGION: us-east-1
       SQS_ENDPOINT_STRATEGY: path
     ports:
       - "4566:4566"
     volumes:
       - ./infra/localstack/setup-events.sh:/etc/localstack/init/ready.d/setup-events.sh:ro
+      - ./infra/localstack/setup-execution-events.sh:/etc/localstack/init/ready.d/setup-execution-events.sh:ro
+      - ../oficina-execution/infra/localstack-init.sh:/etc/localstack/init/ready.d/00-setup-execution-dynamodb.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "test -f /tmp/oficina-events-ready"]
+      test: ["CMD-SHELL", "test -f /tmp/oficina-events-ready && test -f /tmp/execution-localstack-ready"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -173,6 +205,7 @@ services:
     depends_on:
       - app
       - billing
+      - execution
     networks:
       - oficina_mecanica_net
 

@@ -113,7 +113,7 @@ class WorkOrderOpenApiContractIT {
             assertTrue(documentedStatuses(new Operation("patch", WORK_ORDERS_PATH + "/{id}/status"))
                     .contains("422"));
             assertTrue(documentedStatuses(new Operation("post", WORK_ORDERS_PATH + "/{id}/estimate"))
-                    .contains("503"));
+                    .contains("202"));
         }
 
         // A recusa devolve ao estoque as peças reservadas na entrada em WAITING_APPROVAL; o contrato

@@ -5,24 +5,39 @@ import java.util.Optional;
 
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+
+import br.com.fiap.postech.soat16.fase1.workorder.application.WorkOrderService;
 
 import io.quarkus.logging.Log;
 import io.quarkus.scheduler.Scheduled;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
-import lombok.RequiredArgsConstructor;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageRequest;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
 @ApplicationScoped
-@RequiredArgsConstructor
 public class SqsEstimateConsumer {
     private final EstimateResultDecoder decoder;
     private final EstimateResultJournal journal;
+    private final WorkOrderService workOrderService;
+
+    @Inject
+    SqsEstimateConsumer(EstimateResultDecoder decoder, EstimateResultJournal journal,
+            WorkOrderService workOrderService) {
+        this.decoder = decoder;
+        this.journal = journal;
+        this.workOrderService = workOrderService;
+    }
+
+    /** Compatibility constructor for focused consumer tests of the Billing estimate results. */
+    SqsEstimateConsumer(EstimateResultDecoder decoder, EstimateResultJournal journal) {
+        this(decoder, journal, null);
+    }
 
     @ConfigProperty(name = "app.events.sqs.queue-url")
     Optional<String> queueUrl;
@@ -53,8 +68,13 @@ public class SqsEstimateConsumer {
                         return Uni.createFrom().voidItem();
                     }
                     var message = response.messages().getFirst();
-                    var event = decoder.decode(message.body());
-                    return journal.record(event)
+                    Uni<?> handled;
+                    if (decoder.isReservationResult(message.body())) {
+                        handled = workOrderService.applyReservationResult(decoder.decodeReservationResult(message.body()));
+                    } else {
+                        handled = journal.record(decoder.decode(message.body()));
+                    }
+                    return handled
                             .chain(() -> Uni.createFrom().completionStage(() -> client().deleteMessage(
                                     DeleteMessageRequest.builder().queueUrl(queue)
                                             .receiptHandle(message.receiptHandle()).build())))

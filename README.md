@@ -608,12 +608,12 @@ do Billing. Cliente, veículo e equipe continuam validados pelo OS.
 | `estimate.created` | OS | Registrar resultado na inbox e marcar projeção como criada | Nenhum | Não aplicável nesta etapa |
 | `estimate.creation-failed` | OS | Registrar resultado e motivo na projeção | Nenhum | Não aplicável nesta etapa |
 
-Os [schemas e exemplos](docs/events/v1/README.md) continuam provisórios até validação conjunta.
-O Billing implementa o consumidor, o snapshot inicial, inbox/outbox e os eventos de resultado; os
-ITs de integração e o smoke Compose passaram nos checkouts em 15/11/2026. Até o contrato ser
-validado em conjunto e as mudanças serem entregues nos dois serviços, `AGUARDANDO` pode permanecer
-sem resultado.
-Não há provisionamento AWS ou deploy nesta mudança.
+Os [schemas e exemplos](docs/events/v1/README.md) foram validados em conjunto localmente em
+05/12/2026 sobre os SHAs dos PRs #121 e #3; a evidência reproduzível está em
+[`docs/validation/issue-109-local.md`](docs/validation/issue-109-local.md). O smoke também encontrou
+e corrigiu a ausência dos schemas na imagem Docker do OS. A validação usa LocalStack e não atesta
+provisionamento AWS ou deploy. Os PRs permanecem abertos, e o gate SonarCloud do Billing segue
+pendente por cobertura de código novo abaixo de 80%.
 
 O Compose lê o checkout do Billing em `../oficina-billing` por padrão; `BILLING_SOURCE` altera
 esse caminho. Há um PostgreSQL para cada serviço, LocalStack para SNS/SQS e um gateway em
@@ -628,7 +628,6 @@ credenciais AWS apropriadas ao ambiente. Sem os endereços, os workers permanece
 Durante a transição, o OS responde `503` com `LEGACY_FLOW_UNAVAILABLE` nas operações que
 dependem do orçamento e estoque locais:
 
-- `POST /v1/work-orders/{id}/estimate`;
 - `PATCH /v1/work-orders/{id}/estimate/{estimateId}/approve` e `/reject`;
 - `POST /v1/work-orders/{id}/services` e `PATCH /v1/work-orders/{id}/close`;
 - `PATCH /v1/work-orders/{id}/status` para `WAITING_APPROVAL`, `IN_PROGRESS`, `COMPLETED` e `DELIVERED`;
@@ -639,8 +638,22 @@ dependem do orçamento e estoque locais:
 A abertura, as consultas e a transição para `DIAGNOSIS` permanecem disponíveis. Os bloqueios
 administrativos e do cliente respeitam a autorização; a decisão por link permanece pública.
 
+### Integração OS → Execution → Billing (issue #110)
+
+Em `DIAGNOSIS`, `POST /v1/work-orders/{id}/estimate` aceita a solicitação com `202` quando o Billing
+já criou o orçamento. A OS não recebe preços nem IDs de peça do cliente: publica
+`work-order.estimate-submission-requested` com `estimateId`, `reservationId` igual ao `estimateId` e
+`parts` derivados de `catalogItemId` e `quantity` do snapshot persistido pelo Billing. A outbox torna
+a publicação repetível sem criar nova reserva.
+
+`parts.reserved` é deduplicado pela inbox e, se corresponder à solicitação pendente, muda a OS para
+`WAITING_APPROVAL`. `estimate.cancelled` registra código e mensagem da falha de estoque; a OS
+permanece em `DIAGNOSIS` e expõe a mensagem como motivo do progresso do orçamento.
+Os schemas v1, incluindo a solicitação e os resultados, estão em [`docs/events/v1`](docs/events/v1/README.md).
+
 O código e as rotas administrativas locais de catálogo foram removidos. A migration
 `V5__remove_local_catalog.sql` elimina as tabelas `parts` e `service_item`, remove as FKs que as
-referenciam e preserva os IDs históricos nos registros de orçamento antigos. A #109 segue
-parcialmente atendida até o time validar o contrato provisório. As operações legadas listadas acima
-continuam indisponíveis enquanto os fluxos de orçamento real e estoque não forem integrados.
+referenciam e preserva os IDs históricos nos registros de orçamento antigos. A validação local da
+#109 cobre abertura, orçamento assíncrono e snapshot; o merge e o gate de cobertura do Billing seguem
+pendentes. As operações legadas listadas acima continuam indisponíveis enquanto os fluxos de
+orçamento real e estoque não forem integrados.

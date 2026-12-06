@@ -1,9 +1,11 @@
 package br.com.fiap.postech.soat16.fase1.workorder.adapter.out.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +43,32 @@ class EstimateResultDecoderTest {
         assertThrows(IllegalArgumentException.class, () -> decoder.decode("{\"type\":\"unknown\"}"));
         String invalid = example("estimate-created").replace("33335831-f3c9-49b7-8f49-3af66b710570", "not-a-uuid");
         assertThrows(IllegalArgumentException.class, () -> decoder.decode(invalid));
+    }
+
+    @Test
+    void decodesReservationResultsAgainstVersionedSchemas() throws Exception {
+        var reserved = decoder.decodeReservationResult(example("parts-reserved"));
+        assertEquals("parts.reserved", reserved.type());
+        assertEquals(reserved.estimateId(), reserved.reservationId());
+        var cancelled = decoder.decodeReservationResult(example("estimate-cancelled"));
+        assertEquals("estimate.cancelled", cancelled.type());
+        assertEquals("INSUFFICIENT_STOCK", cancelled.code());
+        assertEquals("Stock unavailable", cancelled.message());
+    }
+
+    @Test
+    void detectsReservationTypesAndRejectsMalformedReservationMessages() throws Exception {
+        String reserved = example("parts-reserved");
+        String cancelled = example("estimate-cancelled");
+        assertTrue(decoder.isReservationResult(reserved));
+        assertTrue(decoder.isReservationResult(cancelled));
+        assertFalse(decoder.isReservationResult(example("estimate-created")));
+        assertThrows(IllegalArgumentException.class, () -> decoder.isReservationResult("{"));
+        assertThrows(IllegalArgumentException.class, () -> decoder.decodeReservationResult("{"));
+        assertThrows(IllegalArgumentException.class,
+                () -> decoder.decodeReservationResult("{\"type\":\"unsupported\"}"));
+        assertThrows(IllegalArgumentException.class,
+                () -> decoder.decodeReservationResult(reserved.replace("parts.reserved", "estimate.cancelled")));
     }
 
     private String example(String name) throws Exception {

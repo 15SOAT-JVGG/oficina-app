@@ -2,10 +2,12 @@ package br.com.fiap.postech.soat16.fase1.workorder.adapter.out.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.UUID;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.out.integration.EstimateResultJournal.Event;
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort;
 
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
@@ -116,11 +119,76 @@ class EstimateResultJournalTest {
                         UUID.randomUUID(), null, null, "", ""));
     }
 
+    @Test
+    void appliesMatchingReservationAndRequiresCausationId() {
+        Mutiny.Session session = mock(Mutiny.Session.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query inbox = mock(Mutiny.Query.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query projection = mock(Mutiny.Query.class);
+        when(session.createNativeQuery(anyString())).thenReturn(inbox, projection);
+        when(inbox.setParameter(anyString(), any())).thenReturn(inbox);
+        when(inbox.executeUpdate()).thenReturn(Uni.createFrom().item(1));
+        when(projection.setParameter(anyString(), any())).thenReturn(projection);
+        when(projection.executeUpdate()).thenReturn(Uni.createFrom().item(1));
+        UUID estimateId = UUID.randomUUID();
+        UUID causationId = UUID.randomUUID();
+        var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "parts.reserved",
+                UUID.randomUUID(), causationId, UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                estimateId, null, null);
+
+        try (MockedStatic<Panache> panache = mockStatic(Panache.class)) {
+            configureAnyTransaction(panache, session);
+            assertEquals(EstimateReservationResultPort.Outcome.APPLIED,
+                    journal.record(event).await().indefinitely());
+        }
+        var statement = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(session, org.mockito.Mockito.times(2)).createNativeQuery(statement.capture());
+        assertTrue(statement.getAllValues().get(1).contains("reservation_request_event_id = :causationId"));
+        verify(projection).setParameter("causationId", causationId);
+    }
+
+    @Test
+    void recordsCancellationFailureWhileLeavingStatusForDiagnosis() {
+        Mutiny.Session session = mock(Mutiny.Session.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query inbox = mock(Mutiny.Query.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query projection = mock(Mutiny.Query.class);
+        when(session.createNativeQuery(anyString())).thenReturn(inbox, projection);
+        when(inbox.setParameter(anyString(), any())).thenReturn(inbox);
+        when(inbox.executeUpdate()).thenReturn(Uni.createFrom().item(1));
+        when(projection.setParameter(anyString(), any())).thenReturn(projection);
+        when(projection.executeUpdate()).thenReturn(Uni.createFrom().item(1));
+        var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "estimate.cancelled",
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), null, "INSUFFICIENT_STOCK", "Estoque insuficiente");
+
+        try (MockedStatic<Panache> panache = mockStatic(Panache.class)) {
+            configureAnyTransaction(panache, session);
+            assertEquals(EstimateReservationResultPort.Outcome.APPLIED,
+                    journal.record(event).await().indefinitely());
+        }
+        var statement = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(session, org.mockito.Mockito.times(2)).createNativeQuery(statement.capture());
+        assertTrue(statement.getAllValues().get(1).contains("reservation_status = 'FAILED'"));
+        verify(projection).setParameter("code", "INSUFFICIENT_STOCK");
+        verify(projection).setParameter("message", "Estoque insuficiente");
+    }
+
     private static void configureTransaction(MockedStatic<Panache> panache, Mutiny.Session session) {
         panache.when(Panache::getSession).thenReturn(Uni.createFrom().item(session));
         panache.when(() -> Panache.withTransaction(any(Supplier.class))).thenAnswer(invocation -> {
             @SuppressWarnings("unchecked")
             Supplier<Uni<EstimateResultJournal.Outcome>> work = invocation.getArgument(0);
+            return work.get();
+        });
+    }
+
+    private static void configureAnyTransaction(MockedStatic<Panache> panache, Mutiny.Session session) {
+        panache.when(Panache::getSession).thenReturn(Uni.createFrom().item(session));
+        panache.when(() -> Panache.withTransaction(any(Supplier.class))).thenAnswer(invocation -> {
+            Supplier<?> work = invocation.getArgument(0);
             return work.get();
         });
     }

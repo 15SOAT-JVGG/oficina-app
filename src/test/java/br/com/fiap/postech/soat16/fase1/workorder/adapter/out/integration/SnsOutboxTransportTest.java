@@ -2,6 +2,7 @@ package br.com.fiap.postech.soat16.fase1.workorder.adapter.out.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -20,6 +21,21 @@ import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.PublishResponse;
 
 class SnsOutboxTransportTest {
+    @Test
+    void lazilyCreatesClientWithConfiguredEndpoint() throws Exception {
+        var transport = new SnsOutboxTransport();
+        transport.topicArn = Optional.of("arn:aws:sns:us-east-1:000000000000:os.fifo");
+        transport.endpoint = Optional.of("http://localhost:4566");
+        transport.region = "us-east-1";
+        var method = SnsOutboxTransport.class.getDeclaredMethod("client");
+        method.setAccessible(true);
+
+        var client = (SnsAsyncClient) method.invoke(transport);
+
+        assertNotNull(client);
+        transport.close();
+    }
+
     @Test
     void publishesFifoIdentifiersAndTraceAttribute() {
         var transport = new SnsOutboxTransport();

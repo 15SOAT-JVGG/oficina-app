@@ -22,14 +22,14 @@ import io.smallrye.jwt.build.Jwt;
 @QuarkusTestResource(JwtKeyPairTestResource.class)
 class LegacyWorkOrderFlowsIT {
     @Test
-    void legacyFlowsReturn503WithoutAccessingTheDatabase() {
+    void estimateSubmissionRequiresAnExistingWorkOrder() {
         String admin = token("ADMIN");
         String order = UUID.randomUUID().toString();
         String estimate = UUID.randomUUID().toString();
         String base = "/v1/work-orders/" + order;
         given().auth().oauth2(admin).contentType("application/json")
                 .body("{\"items\":[{\"partId\":\"" + UUID.randomUUID() + "\",\"quantity\":1}]}")
-                .when().post(base + "/estimate").then().statusCode(503).body("code", equalTo("LEGACY_FLOW_UNAVAILABLE"));
+                .when().post(base + "/estimate").then().statusCode(404);
         for (String action : List.of("approve", "reject")) {
             given().auth().oauth2(admin).when().patch(base + "/estimate/" + estimate + "/" + action)
                     .then().statusCode(503).body("code", equalTo("LEGACY_FLOW_UNAVAILABLE"));

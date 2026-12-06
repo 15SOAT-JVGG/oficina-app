@@ -25,7 +25,6 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableRequestDto;
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableResponseDto;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.EstimateRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderCloseRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderServiceRequestDto;
@@ -110,13 +109,16 @@ public interface WorkOrderControllerDocs {
 
     @POST
     @Path("/{id}/estimate")
-    @Operation(summary = "Fluxo legado indisponível", description = "Aguarda integração com Billing e Execution.")
-    @APIResponse(responseCode = "503", description = "Fluxo temporariamente indisponível")
+    @Operation(summary = "Enviar orçamento para reserva de peças",
+            description = "Publica uma solicitação assíncrona de reserva usando o snapshot de preços validado pelo "
+                    + "Billing. A OS precisa estar em DIAGNOSIS e possuir um orçamento criado. A resposta 202 não "
+                    + "significa que as peças já foram reservadas.")
+    @APIResponse(responseCode = "202", description = "Solicitação de reserva aceita")
+    @APIResponse(responseCode = "404", description = "Work order not found")
+    @APIResponse(responseCode = "422", description = "Work order is not in DIAGNOSIS or estimate is not ready")
     Uni<Response> createEstimate(
             @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
-            @PathParam("id") UUID id,
-            @RequestBody(description = "Estimate items")
-            @Valid EstimateRequestDto body);
+            @PathParam("id") UUID id);
 
     @PATCH
     @Path("/{id}/estimate/{estimateId}/approve")

@@ -5,12 +5,14 @@ import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort;
+
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 
 /** Inbox e atualização condicional compartilham a mesma transação PostgreSQL. */
 @ApplicationScoped
-public class EstimateResultJournal {
+public class EstimateResultJournal implements EstimateReservationResultPort {
     public enum Outcome { APPLIED, DUPLICATE, IGNORED }
 
     public record Event(UUID eventId, UUID workOrderId, UUID openingEventId, UUID sagaId,
@@ -55,7 +57,8 @@ public class EstimateResultJournal {
                     }
                     String update = event.isCreated()
                             ? "status = 'CRIADO', estimate_id = :estimateId, "
-                                    + "estimate_data = CAST(CAST(:estimateData AS text) AS jsonb)"
+                                    + "estimate_data = CAST(CAST(:estimateData AS text) AS jsonb), "
+                                    + "estimate_created_event_id = :estimateCreatedEventId"
                             : "status = 'FALHOU', failure_code = :failureCode, failure_message = :failureMessage";
                     var query = session.createNativeQuery("UPDATE oficina_mecanica.work_order_estimate_projection SET "
                             + update + " WHERE work_order_id = :workOrderId AND opening_event_id = :openingEventId"
@@ -65,7 +68,9 @@ public class EstimateResultJournal {
                             .setParameter("sagaId", event.sagaId())
                             .setParameter("correlationId", event.correlationId());
                     if (event.isCreated()) {
-                        query.setParameter("estimateId", event.estimateId()).setParameter("estimateData", event.estimateData());
+                        query.setParameter("estimateId", event.estimateId())
+                                .setParameter("estimateData", event.estimateData())
+                                .setParameter("estimateCreatedEventId", event.eventId());
                     } else {
                         query.setParameter("failureCode", event.failureCode()).setParameter("failureMessage", event.failureMessage());
                     }
@@ -85,5 +90,45 @@ public class EstimateResultJournal {
                                 });
                     });
                 }));
+    }
+
+    @Override
+    public Uni<EstimateReservationResultPort.Outcome> record(EstimateReservationResultPort.Event event) {
+        return Panache.withTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                INSERT INTO oficina_mecanica.work_order_inbox(event_id, work_order_id, event_type)
+                VALUES (:eventId, :workOrderId, :eventType) ON CONFLICT (event_id) DO NOTHING
+                """)
+                .setParameter("eventId", event.eventId())
+                .setParameter("workOrderId", event.workOrderId())
+                .setParameter("eventType", event.type())
+                .executeUpdate()
+                .flatMap(inserted -> {
+                    if (inserted == 0) {
+                        return Uni.createFrom().item(EstimateReservationResultPort.Outcome.DUPLICATE);
+                    }
+                    String update = "parts.reserved".equals(event.type())
+                            ? "reservation_status = 'RESERVED', reservation_failure_code = NULL, "
+                                    + "reservation_failure_message = NULL"
+                            : "reservation_status = 'FAILED', reservation_failure_code = :code, "
+                                    + "reservation_failure_message = :message";
+                    var query = session.createNativeQuery("UPDATE oficina_mecanica.work_order_estimate_projection SET "
+                            + update + " WHERE work_order_id = :workOrderId AND estimate_id = :estimateId "
+                            + "AND saga_id = :sagaId AND correlation_id = :correlationId "
+                            + "AND reservation_status = 'REQUESTED'"
+                            + ("parts.reserved".equals(event.type())
+                                    ? " AND reservation_request_event_id = :causationId" : ""));
+                    query.setParameter("workOrderId", event.workOrderId())
+                            .setParameter("estimateId", event.estimateId())
+                            .setParameter("sagaId", event.sagaId())
+                            .setParameter("correlationId", event.correlationId());
+                    if (!"parts.reserved".equals(event.type())) {
+                        query.setParameter("code", event.code()).setParameter("message", event.message());
+                    } else {
+                        query.setParameter("causationId", event.causationId());
+                    }
+                    return query.executeUpdate().map(updated -> updated == 1
+                            ? EstimateReservationResultPort.Outcome.APPLIED
+                            : EstimateReservationResultPort.Outcome.IGNORED);
+                })));
     }
 }

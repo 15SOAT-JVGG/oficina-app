@@ -16,6 +16,8 @@ import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SchemaValidatorsConfig;
 import com.networknt.schema.SpecVersion;
 
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort;
+
 @ApplicationScoped
 public class EstimateResultDecoder {
     @Inject
@@ -28,7 +30,9 @@ public class EstimateResultDecoder {
         config.setFormatAssertionsEnabled(true);
         var factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
         schemas = Map.of("estimate.created", load(factory, config, "estimate-created"),
-                "estimate.creation-failed", load(factory, config, "estimate-creation-failed"));
+                "estimate.creation-failed", load(factory, config, "estimate-creation-failed"),
+                "parts.reserved", load(factory, config, "parts-reserved"),
+                "estimate.cancelled", load(factory, config, "estimate-cancelled"));
     }
 
     public EstimateResultJournal.Event decode(String payload) {
@@ -48,6 +52,35 @@ public class EstimateResultDecoder {
                     uuid(root, "causationId"), uuid(root, "sagaId"), uuid(root, "correlationId"),
                     created ? uuid(data, "estimateId") : null, created ? mapper.writeValueAsString(data) : null,
                     created ? null : data.path("code").asText(), created ? null : data.path("message").asText());
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("JSON de evento inválido", exception);
+        }
+    }
+
+    public boolean isReservationResult(String payload) {
+        try {
+            String type = mapper.readTree(payload).path("type").asText();
+            return "parts.reserved".equals(type) || "estimate.cancelled".equals(type);
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("JSON de evento inválido", exception);
+        }
+    }
+
+    public EstimateReservationResultPort.Event decodeReservationResult(String payload) {
+        try {
+            JsonNode root = mapper.readTree(payload);
+            String type = root.path("type").asText();
+            JsonSchema schema = schemas.get(type);
+            if (schema == null || !schema.validate(root).isEmpty()) {
+                throw new IllegalArgumentException("Evento não corresponde ao contrato de reserva");
+            }
+            JsonNode data = root.path("data");
+            return new EstimateReservationResultPort.Event(uuid(root, "eventId"), type,
+                    uuid(root, "workOrderId"), uuid(root, "causationId"), uuid(root, "sagaId"),
+                    uuid(root, "correlationId"), uuid(data, "estimateId"),
+                    data.has("reservationId") ? uuid(data, "reservationId") : null,
+                    data.has("code") ? data.path("code").asText() : null,
+                    data.has("reason") ? data.path("reason").asText() : null);
         } catch (IOException exception) {
             throw new IllegalArgumentException("JSON de evento inválido", exception);
         }
