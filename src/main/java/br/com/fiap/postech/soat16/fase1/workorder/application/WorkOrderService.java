@@ -43,6 +43,8 @@ import lombok.RequiredArgsConstructor;
 @ApplicationScoped
 @RequiredArgsConstructor
 public class WorkOrderService {
+
+    private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Sao_Paulo");
     private final WorkOrderPersistencePort repository;
     private final WorkOrderEventJournalPort eventJournal;
     private final EstimateProgressPort estimateProgress;
@@ -68,7 +70,8 @@ public class WorkOrderService {
                 return new WorkOrderMetricsResult(0, null);
             }
             double averageMinutes = orders.stream()
-                    .mapToDouble(order -> Duration.between(order.getOpenedAt(), order.getClosedAt()).toSeconds() / 60.0)
+                    .mapToDouble(order -> Duration.between(order.getOpenedAt().atZone(BUSINESS_ZONE),
+                            order.getClosedAt().atZone(BUSINESS_ZONE)).toSeconds() / 60.0)
                     .average().orElse(0);
             return new WorkOrderMetricsResult(orders.size(), Math.round(averageMinutes * 100) / 100.0);
         });
@@ -82,7 +85,7 @@ public class WorkOrderService {
 
     @WithSession
     public Uni<WorkOrderTrackingResult> track(String signedToken) {
-        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         return Uni.createFrom().item(signedToken).map(trackingTokenSignature::read)
                 .invoke(token -> token.ensureValidAt(now))
                 .flatMap(token -> repository.findByWorkOrderId(token.workOrderId()))
@@ -91,7 +94,7 @@ public class WorkOrderService {
 
     @WithTransaction
     public Uni<OpenWorkOrderResult> create(OpenWorkOrderCommand request) {
-        LocalDateTime openedAt = LocalDateTime.now(ZoneId.systemDefault());
+        LocalDateTime openedAt = LocalDateTime.now(BUSINESS_ZONE);
         return participants.findCustomerById(request.customerId()).onItem().ifNull().failWith(CustomerNotFoundException::new)
                 .flatMap(customer -> participants.findVehicleById(request.vehicleId())
                         .onItem().ifNull().failWith(VehicleNotFoundException::new)
@@ -107,7 +110,7 @@ public class WorkOrderService {
 
     @WithTransaction
     public Uni<WorkOrderResult> updateStatus(UUID id, ChangeWorkOrderStatusCommand request) {
-        LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
+        LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
         return repository.findByWorkOrderId(id).onItem().ifNull().failWith(WorkOrderNotFoundException::new)
                 .flatMap(order -> repository.saveWithHistory(order, order.transitionTo(request.status(), false, now)))
                 .flatMap(saved -> notifyProgress(saved, now).replaceWith(saved)).map(mapper::toResult);
@@ -140,7 +143,7 @@ public class WorkOrderService {
                     .onItem().ifNull().failWith(WorkOrderNotFoundException::new)
                     .flatMap(order -> repository.saveWithHistory(order,
                             order.transitionTo(WorkOrderStatus.WAITING_APPROVAL, false,
-                                    LocalDateTime.now(ZoneId.systemDefault()))))
+                                    LocalDateTime.now(BUSINESS_ZONE))))
                     .replaceWith(outcome);
         });
     }
