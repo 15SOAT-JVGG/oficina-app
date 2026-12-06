@@ -56,6 +56,20 @@ class EventSchemaTest {
     }
 
     @Test
+    void acceptsCustomerRejectionAndEstimateExpirationReleaseReasons() throws Exception {
+        JsonSchema schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
+                .getSchema(MAPPER.readTree(EVENTS.resolve("parts-released.schema.json").toFile()));
+        for (String exampleName : List.of("parts-released", "parts-released-estimate-expired")) {
+            JsonNode example = MAPPER.readTree(EVENTS.resolve(exampleName + ".example.json").toFile());
+            assertTrue(schema.validate(example).isEmpty(), exampleName);
+        }
+        ObjectNode invalid = (ObjectNode) MAPPER.readTree(
+                EVENTS.resolve("parts-released-estimate-expired.example.json").toFile());
+        ((ObjectNode) invalid.get("data")).put("reason", "UNKNOWN");
+        assertFalse(schema.validate(invalid).isEmpty());
+    }
+
+    @Test
     void openingWithoutItemsIsValid() throws Exception {
         JsonSchema schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
                 .getSchema(MAPPER.readTree(EVENTS.resolve("work-order-opened.schema.json").toFile()));

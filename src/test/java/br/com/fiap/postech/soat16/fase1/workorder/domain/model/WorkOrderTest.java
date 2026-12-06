@@ -233,6 +233,30 @@ class WorkOrderTest {
         }
 
         @Test
+        @DisplayName("conclui por expiração após a confirmação da liberação")
+        void cancelsAfterConfirmedEstimateExpiration() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.WAITING_APPROVAL);
+            LocalDateTime expiredAt = LocalDateTime.of(2026, 1, 10, 17, 0);
+
+            WorkOrderHistory history = order.cancelByEstimateExpiration(expiredAt);
+
+            assertEquals(WorkOrderStatus.COMPLETED, order.getStatus());
+            assertEquals(expiredAt, order.getCancelledAt());
+            assertEquals(expiredAt, order.getClosedAt());
+            assertEquals("expiração", order.getCancellationReason());
+            assertEquals(WorkOrderStatus.COMPLETED, history.getNewStatus());
+        }
+
+        @Test
+        @DisplayName("não permite cancelar por expiração fora de WAITING_APPROVAL")
+        void rejectsEstimateExpirationOutsideApproval() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.DIAGNOSIS);
+
+            assertThrows(InvalidWorkOrderStatusTransitionException.class,
+                    () -> order.cancelByEstimateExpiration(LocalDateTime.now()));
+        }
+
+        @Test
         @DisplayName("uses estimated value when final value is omitted")
         void closesUsingEstimatedValue() {
             WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.IN_PROGRESS);

@@ -99,22 +99,30 @@ public class WorkOrder extends AuditableEntity {
         return status == WorkOrderStatus.IN_PROGRESS;
     }
 
-    /**
-     * Cancelamento aqui é só um: a recusa do orçamento pelo cliente, que conclui a ordem.
-     */
+    /** Indica que a OS foi cancelada após uma decisão do orçamento. */
     public boolean wasCancelled() {
         return cancelledAt != null;
     }
 
+    /** Conclui a OS após Execution confirmar a liberação decorrente da recusa do cliente. */
     public WorkOrderHistory cancelByCustomerRejection(LocalDateTime changedAt) {
+        return cancelAfterReservationRelease("recusa", changedAt);
+    }
+
+    /** Conclui a OS após Execution confirmar a liberação decorrente da expiração do orçamento. */
+    public WorkOrderHistory cancelByEstimateExpiration(LocalDateTime changedAt) {
+        return cancelAfterReservationRelease("expiração", changedAt);
+    }
+
+    private WorkOrderHistory cancelAfterReservationRelease(String reason, LocalDateTime changedAt) {
         ensureMutable();
         if (status != WorkOrderStatus.WAITING_APPROVAL) {
             throw new InvalidWorkOrderStatusTransitionException(
-                    "Only work orders WAITING_APPROVAL can be cancelled by customer rejection");
+                    "Only work orders WAITING_APPROVAL can be cancelled by estimate decision");
         }
         closedAt = changedAt;
         cancelledAt = changedAt;
-        cancellationReason = "recusa";
+        cancellationReason = reason;
         return applyStatus(WorkOrderStatus.COMPLETED, changedAt);
     }
 
