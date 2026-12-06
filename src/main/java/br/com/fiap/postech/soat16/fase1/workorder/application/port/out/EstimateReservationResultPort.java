@@ -11,19 +11,24 @@ public interface EstimateReservationResultPort {
 
     record Event(UUID eventId, String type, UUID workOrderId, UUID causationId,
             UUID sagaId, UUID correlationId, UUID estimateId, UUID reservationId,
-            String code, String message) {
+            String code, String reason) {
         public Event {
             if (eventId == null || workOrderId == null || causationId == null || sagaId == null
                     || correlationId == null || estimateId == null
-                    || !"parts.reserved".equals(type) && !"estimate.cancelled".equals(type)) {
+                    || !java.util.Set.of("parts.reserved", "estimate.cancelled", "estimate.sent-to-customer",
+                            "execution.enqueued", "parts.released").contains(type)) {
                 throw new IllegalArgumentException("Resultado de reserva inválido");
             }
-            if ("parts.reserved".equals(type) && !estimateId.equals(reservationId)) {
+            if (("parts.reserved".equals(type) || "execution.enqueued".equals(type)
+                    || "parts.released".equals(type)) && !estimateId.equals(reservationId)) {
                 throw new IllegalArgumentException("reservationId deve corresponder ao estimateId");
             }
             if ("estimate.cancelled".equals(type)
-                    && (code == null || code.isBlank() || message == null || message.isBlank())) {
+                    && (code == null || code.isBlank() || reason == null || reason.isBlank())) {
                 throw new IllegalArgumentException("Cancelamento exige code e message");
+            }
+            if ("parts.released".equals(type) && !"CUSTOMER_REJECTION".equals(reason)) {
+                throw new IllegalArgumentException("Liberação exige motivo CUSTOMER_REJECTION");
             }
         }
     }

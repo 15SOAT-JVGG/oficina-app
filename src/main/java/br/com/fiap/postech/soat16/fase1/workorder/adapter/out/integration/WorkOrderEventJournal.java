@@ -1,7 +1,6 @@
 package br.com.fiap.postech.soat16.fase1.workorder.adapter.out.integration;
 
 import java.time.Instant;
-import java.util.Map;
 import java.util.UUID;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -27,11 +26,11 @@ public class WorkOrderEventJournal implements WorkOrderEventJournalPort, Estimat
     private final ObjectMapper objectMapper;
 
     @Override
-    public Uni<Void> recordOpening(UUID workOrderId, OpenWorkOrderCommand request) {
+    public Uni<Void> recordOpening(UUID workOrderId, OpenWorkOrderCommand request, String customerEmail) {
         UUID eventId = UUID.randomUUID();
         UUID sagaId = UUID.randomUUID();
         UUID correlationId = UUID.randomUUID();
-        String payload = openingPayload(workOrderId, request, eventId, sagaId, correlationId);
+        String payload = openingPayload(workOrderId, request, customerEmail, eventId, sagaId, correlationId);
         String traceparent = currentTraceparent();
         return Panache.getSession().flatMap(session -> session.createNativeQuery("""
                 INSERT INTO oficina_mecanica.work_order_outbox
@@ -155,7 +154,7 @@ public class WorkOrderEventJournal implements WorkOrderEventJournalPort, Estimat
         }
     }
 
-    private String openingPayload(UUID workOrderId, OpenWorkOrderCommand request, UUID eventId,
+    private String openingPayload(UUID workOrderId, OpenWorkOrderCommand request, String customerEmail, UUID eventId,
             UUID sagaId, UUID correlationId) {
         var envelope = objectMapper.createObjectNode();
         envelope.put("eventId", eventId.toString());
@@ -166,7 +165,12 @@ public class WorkOrderEventJournal implements WorkOrderEventJournalPort, Estimat
         envelope.putNull("causationId");
         envelope.put("workOrderId", workOrderId.toString());
         envelope.put("occurredAt", Instant.now().toString());
-        envelope.set("data", objectMapper.valueToTree(Map.of("services", request.services(), "parts", request.parts())));
+        var data = objectMapper.createObjectNode();
+        data.put("customerId", request.customerId().toString());
+        data.put("customerEmail", customerEmail);
+        data.set("services", objectMapper.valueToTree(request.services()));
+        data.set("parts", objectMapper.valueToTree(request.parts()));
+        envelope.set("data", data);
         try {
             return objectMapper.writeValueAsString(envelope);
         } catch (JsonProcessingException exception) {

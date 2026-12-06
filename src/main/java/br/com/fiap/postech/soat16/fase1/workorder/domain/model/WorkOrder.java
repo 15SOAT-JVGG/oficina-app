@@ -55,6 +55,8 @@ public class WorkOrder extends AuditableEntity {
 
     private LocalDateTime cancelledAt;
 
+    private String cancellationReason;
+
     private BigDecimal estimatedValue;
 
     private BigDecimal finalValue;
@@ -102,6 +104,18 @@ public class WorkOrder extends AuditableEntity {
      */
     public boolean wasCancelled() {
         return cancelledAt != null;
+    }
+
+    public WorkOrderHistory cancelByCustomerRejection(LocalDateTime changedAt) {
+        ensureMutable();
+        if (status != WorkOrderStatus.WAITING_APPROVAL) {
+            throw new InvalidWorkOrderStatusTransitionException(
+                    "Only work orders WAITING_APPROVAL can be cancelled by customer rejection");
+        }
+        closedAt = changedAt;
+        cancelledAt = changedAt;
+        cancellationReason = "recusa";
+        return applyStatus(WorkOrderStatus.COMPLETED, changedAt);
     }
 
     public void ensureMutable() {

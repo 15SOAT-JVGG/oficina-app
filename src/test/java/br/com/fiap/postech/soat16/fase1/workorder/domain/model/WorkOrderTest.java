@@ -3,6 +3,7 @@ package br.com.fiap.postech.soat16.fase1.workorder.domain.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -205,6 +206,31 @@ class WorkOrderTest {
     @Nested
     @DisplayName("closing")
     class Closing {
+
+        @Test
+        @DisplayName("conclui por recusa somente depois da confirmação de liberação")
+        void cancelsAfterConfirmedCustomerRejection() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.WAITING_APPROVAL);
+            LocalDateTime rejectedAt = LocalDateTime.of(2026, 1, 10, 17, 0);
+
+            WorkOrderHistory history = order.cancelByCustomerRejection(rejectedAt);
+
+            assertEquals(WorkOrderStatus.COMPLETED, order.getStatus());
+            assertEquals(rejectedAt, order.getCancelledAt());
+            assertEquals(rejectedAt, order.getClosedAt());
+            assertEquals("recusa", order.getCancellationReason());
+            assertEquals(WorkOrderStatus.COMPLETED, history.getNewStatus());
+            assertNotNull(history.getWorkOrder());
+        }
+
+        @Test
+        @DisplayName("não permite cancelamento por recusa fora de WAITING_APPROVAL")
+        void rejectsCustomerRejectionOutsideApproval() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.DIAGNOSIS);
+
+            assertThrows(InvalidWorkOrderStatusTransitionException.class,
+                    () -> order.cancelByCustomerRejection(LocalDateTime.now()));
+        }
 
         @Test
         @DisplayName("uses estimated value when final value is omitted")

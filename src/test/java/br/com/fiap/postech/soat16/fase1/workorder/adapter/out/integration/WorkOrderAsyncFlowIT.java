@@ -143,6 +143,8 @@ class WorkOrderAsyncFlowIT {
                     assertEquals(1, sent.size());
                     var opened = mapper.readTree(sent.getFirst().body());
                     assertEquals(order, opened.path("workOrderId").asText());
+                    assertEquals(customerId.toString(), opened.path("data").path("customerId").asText());
+                    assertEquals(customer.getEmail(), opened.path("data").path("customerEmail").asText());
                     assertEquals(attempted.getValue().eventId().toString(), opened.path("eventId").asText());
                     sqs.deleteMessage(builder -> builder.queueUrl(billingQueue)
                             .receiptHandle(sent.getFirst().receiptHandle()));
@@ -225,7 +227,45 @@ class WorkOrderAsyncFlowIT {
                             .messageGroupId(secondOrder).messageDeduplicationId(UUID.randomUUID().toString()));
                     await(consumer::receive);
                     given().auth().oauth2(token).when().get("/v1/work-orders/" + secondOrder).then().statusCode(200)
+                            .body("status", org.hamcrest.Matchers.equalTo("DIAGNOSIS"));
+
+                    ObjectNode sentToCustomer = (ObjectNode) mapper.readTree(Path.of(
+                            "docs/events/v1/estimate-sent-to-customer.example.json").toFile());
+                    sentToCustomer.put("eventId", UUID.randomUUID().toString());
+                    sentToCustomer.put("workOrderId", secondOrder);
+                    sentToCustomer.put("causationId", reserved.path("eventId").asText());
+                    sentToCustomer.put("sagaId", reservationRequest.path("sagaId").asText());
+                    sentToCustomer.put("correlationId", reservationRequest.path("correlationId").asText());
+                    ((ObjectNode) sentToCustomer.path("data")).put("estimateId", estimateId.toString());
+                    String sentBody = sentToCustomer.toString();
+                    sqs.sendMessage(builder -> builder.queueUrl(osQueue).messageBody(sentBody)
+                            .messageGroupId(secondOrder).messageDeduplicationId(UUID.randomUUID().toString()));
+                    await(consumer::receive);
+                    given().auth().oauth2(token).when().get("/v1/work-orders/" + secondOrder).then().statusCode(200)
                             .body("status", org.hamcrest.Matchers.equalTo("WAITING_APPROVAL"));
+                    sqs.sendMessage(builder -> builder.queueUrl(osQueue).messageBody(sentBody)
+                            .messageGroupId(secondOrder).messageDeduplicationId(UUID.randomUUID().toString()));
+                    await(consumer::receive);
+                    Long sentInboxRows = await(() -> Panache.withSession(() -> Panache.getSession().flatMap(session -> session
+                            .createNativeQuery("SELECT count(*) FROM oficina_mecanica.work_order_inbox WHERE event_id = :id",
+                                    Long.class).setParameter("id", UUID.fromString(sentToCustomer.path("eventId").asText()))
+                                    .getSingleResult())));
+                    assertEquals(1L, sentInboxRows);
+
+                    ObjectNode enqueued = (ObjectNode) mapper.readTree(
+                            Path.of("docs/events/v1/execution-enqueued.example.json").toFile());
+                    enqueued.put("eventId", UUID.randomUUID().toString());
+                    enqueued.put("workOrderId", secondOrder);
+                    enqueued.put("causationId", UUID.randomUUID().toString());
+                    enqueued.put("sagaId", reservationRequest.path("sagaId").asText());
+                    enqueued.put("correlationId", reservationRequest.path("correlationId").asText());
+                    ((ObjectNode) enqueued.path("data")).put("estimateId", estimateId.toString());
+                    ((ObjectNode) enqueued.path("data")).put("reservationId", estimateId.toString());
+                    sqs.sendMessage(builder -> builder.queueUrl(osQueue).messageBody(enqueued.toString())
+                            .messageGroupId(secondOrder).messageDeduplicationId(UUID.randomUUID().toString()));
+                    await(consumer::receive);
+                    given().auth().oauth2(token).when().get("/v1/work-orders/" + secondOrder).then().statusCode(200)
+                            .body("status", org.hamcrest.Matchers.equalTo("IN_PROGRESS"));
                 } finally {
                     consumer.close();
                     transport.close();

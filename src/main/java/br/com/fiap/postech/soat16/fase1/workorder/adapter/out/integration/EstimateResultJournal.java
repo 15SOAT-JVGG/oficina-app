@@ -106,29 +106,48 @@ public class EstimateResultJournal implements EstimateReservationResultPort {
                     if (inserted == 0) {
                         return Uni.createFrom().item(EstimateReservationResultPort.Outcome.DUPLICATE);
                     }
-                    String update = "parts.reserved".equals(event.type())
-                            ? "reservation_status = 'RESERVED', reservation_failure_code = NULL, "
-                                    + "reservation_failure_message = NULL"
-                            : "reservation_status = 'FAILED', reservation_failure_code = :code, "
-                                    + "reservation_failure_message = :message";
+                    String update = switch (event.type()) {
+                        case "parts.reserved" -> "reservation_status = 'RESERVED', reservation_event_id = :eventId, "
+                                + "reservation_failure_code = NULL, reservation_failure_message = NULL";
+                        case "estimate.cancelled" -> "reservation_status = 'FAILED', reservation_failure_code = :code, "
+                                + "reservation_failure_message = :reason";
+                        case "estimate.sent-to-customer" -> "decision_status = 'SENT', decision_event_id = :eventId";
+                        case "execution.enqueued" -> "decision_status = 'ENQUEUED', execution_event_id = :eventId";
+                        case "parts.released" -> "decision_status = 'RELEASED', execution_event_id = :eventId";
+                        default -> throw new IllegalArgumentException("Tipo de evento desconhecido");
+                    };
                     var query = session.createNativeQuery("UPDATE oficina_mecanica.work_order_estimate_projection SET "
                             + update + " WHERE work_order_id = :workOrderId AND estimate_id = :estimateId "
                             + "AND saga_id = :sagaId AND correlation_id = :correlationId "
-                            + "AND reservation_status = 'REQUESTED'"
-                            + ("parts.reserved".equals(event.type())
-                                    ? " AND reservation_request_event_id = :causationId" : ""));
+                            + switch (event.type()) {
+                                case "parts.reserved" -> "AND reservation_status = 'REQUESTED' "
+                                        + "AND reservation_request_event_id = :causationId";
+                                case "estimate.cancelled" -> "AND reservation_status = 'REQUESTED' "
+                                        + "AND reservation_request_event_id = :causationId";
+                                case "estimate.sent-to-customer" -> "AND reservation_status = 'RESERVED' "
+                                        + "AND reservation_event_id = :causationId AND decision_status IS NULL";
+                                case "execution.enqueued", "parts.released" -> "AND reservation_status = 'RESERVED' "
+                                        + "AND decision_status = 'SENT'";
+                                default -> throw new IllegalArgumentException("Tipo de evento desconhecido");
+                            });
                     query.setParameter("workOrderId", event.workOrderId())
                             .setParameter("estimateId", event.estimateId())
                             .setParameter("sagaId", event.sagaId())
                             .setParameter("correlationId", event.correlationId());
-                    if (!"parts.reserved".equals(event.type())) {
-                        query.setParameter("code", event.code()).setParameter("message", event.message());
-                    } else {
+                    if (!"estimate.cancelled".equals(event.type())) {
+                        query.setParameter("eventId", event.eventId());
+                    }
+                    if ("estimate.cancelled".equals(event.type())) {
+                        query.setParameter("code", event.code()).setParameter("reason", event.reason());
+                    }
+                    if ("parts.reserved".equals(event.type()) || "estimate.cancelled".equals(event.type())
+                            || "estimate.sent-to-customer".equals(event.type())) {
                         query.setParameter("causationId", event.causationId());
                     }
-                    return query.executeUpdate().map(updated -> updated == 1
-                            ? EstimateReservationResultPort.Outcome.APPLIED
-                            : EstimateReservationResultPort.Outcome.IGNORED);
+                    return query.executeUpdate().flatMap(updated -> updated == 1
+                            ? Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED)
+                            : Uni.createFrom().failure(new IllegalStateException(
+                                    "Evento fora de ordem ou incompatível com a projeção da OS")));
                 })));
     }
 }

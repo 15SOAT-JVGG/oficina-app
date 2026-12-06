@@ -9,5 +9,5 @@ import io.smallrye.mutiny.Uni;
 /** Persiste evento e projeção na transação reativa já aberta pelo chamador. */
 @FunctionalInterface
 public interface WorkOrderEventJournalPort {
-    Uni<Void> recordOpening(UUID workOrderId, OpenWorkOrderCommand request);
+    Uni<Void> recordOpening(UUID workOrderId, OpenWorkOrderCommand request, String customerEmail);
 }

@@ -32,7 +32,10 @@ public class EstimateResultDecoder {
         schemas = Map.of("estimate.created", load(factory, config, "estimate-created"),
                 "estimate.creation-failed", load(factory, config, "estimate-creation-failed"),
                 "parts.reserved", load(factory, config, "parts-reserved"),
-                "estimate.cancelled", load(factory, config, "estimate-cancelled"));
+                "estimate.cancelled", load(factory, config, "estimate-cancelled"),
+                "estimate.sent-to-customer", load(factory, config, "estimate-sent-to-customer"),
+                "execution.enqueued", load(factory, config, "execution-enqueued"),
+                "parts.released", load(factory, config, "parts-released"));
     }
 
     public EstimateResultJournal.Event decode(String payload) {
@@ -60,7 +63,8 @@ public class EstimateResultDecoder {
     public boolean isReservationResult(String payload) {
         try {
             String type = mapper.readTree(payload).path("type").asText();
-            return "parts.reserved".equals(type) || "estimate.cancelled".equals(type);
+            return java.util.Set.of("parts.reserved", "estimate.cancelled", "estimate.sent-to-customer",
+                    "execution.enqueued", "parts.released").contains(type);
         } catch (IOException exception) {
             throw new IllegalArgumentException("JSON de evento inválido", exception);
         }

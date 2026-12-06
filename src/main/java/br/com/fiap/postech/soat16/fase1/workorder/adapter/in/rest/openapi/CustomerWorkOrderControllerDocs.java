@@ -6,7 +6,6 @@ import jakarta.validation.Valid;
 import jakarta.ws.rs.BeanParam;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -22,7 +21,6 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableRequestDto;
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableResponseDto;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.EstimateResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderResponseDto;
 
 import io.smallrye.mutiny.Uni;
@@ -60,31 +58,4 @@ public interface CustomerWorkOrderControllerDocs {
             @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
             @PathParam("id") UUID id);
 
-    @PATCH
-    @Path("/{id}/estimate/{estimateId}/approve")
-    @Consumes(MediaType.WILDCARD)
-    @Operation(summary = "Decisão indisponível", description = "Aguarda integração com Billing.")
-    @APIResponse(responseCode = "401", description = "Token ausente ou inválido")
-    @APIResponse(responseCode = "403", description = "Token não pertence a um cliente")
-    @APIResponse(responseCode = "503", description = "Fluxo temporariamente indisponível")
-    Uni<EstimateResponseDto> approveMyEstimate(
-            @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
-            @PathParam("id") UUID id,
-            @Parameter(name = "estimateId", description = "Estimate identifier", required = true,
-                    in = ParameterIn.PATH)
-            @PathParam("estimateId") UUID estimateId);
-
-    @PATCH
-    @Path("/{id}/estimate/{estimateId}/reject")
-    @Consumes(MediaType.WILDCARD)
-    @Operation(summary = "Decisão indisponível", description = "Aguarda integração com Billing.")
-    @APIResponse(responseCode = "401", description = "Token ausente ou inválido")
-    @APIResponse(responseCode = "403", description = "Token não pertence a um cliente")
-    @APIResponse(responseCode = "503", description = "Fluxo temporariamente indisponível")
-    Uni<EstimateResponseDto> rejectMyEstimate(
-            @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
-            @PathParam("id") UUID id,
-            @Parameter(name = "estimateId", description = "Estimate identifier", required = true,
-                    in = ParameterIn.PATH)
-            @PathParam("estimateId") UUID estimateId);
 }

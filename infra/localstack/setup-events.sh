@@ -24,7 +24,7 @@ billing_policy=$(python3 -c 'import json,os; print(json.dumps({"Policy":json.dum
 awslocal sqs set-queue-attributes --queue-url "$os_queue" --attributes "$os_policy"
 awslocal sqs set-queue-attributes --queue-url "$billing_queue" --attributes "$billing_policy"
 awslocal sns subscribe --topic-arn "$billing_topic" --protocol sqs --notification-endpoint "$os_queue_arn" \
-    --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"estimate.created\",\"estimate.creation-failed\"]}"}'
+    --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"estimate.created\",\"estimate.creation-failed\",\"estimate.sent-to-customer\"]}"}'
 awslocal sns subscribe --topic-arn "$os_topic" --protocol sqs --notification-endpoint "$billing_queue_arn" \
     --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"work-order.opened\"]}"}'
 touch /tmp/oficina-events-ready

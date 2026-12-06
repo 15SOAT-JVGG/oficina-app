@@ -246,14 +246,4 @@ class CustomerWorkOrderControllerIT {
         }
     }
 
-    @Nested
-    @DisplayName("Decisão do orçamento pelo cliente autenticado")
-    class EstimateDecision {
-
-
-
-
-
-
-    }
 }

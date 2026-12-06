@@ -126,16 +126,5 @@ class CustomerWorkOrderControllerTest {
                     () -> controller.findMyWorkOrder(WORK_ORDER_ID).await().indefinitely());
         }
 
-        @Test
-        @DisplayName("decisões do cliente respondem 503 sem acessar orçamento local")
-        void decisionsAreUnavailable() {
-            var approve = assertThrows(jakarta.ws.rs.WebApplicationException.class,
-                    () -> controller.approveMyEstimate(WORK_ORDER_ID, ESTIMATE_ID).await().indefinitely());
-            var reject = assertThrows(jakarta.ws.rs.WebApplicationException.class,
-                    () -> controller.rejectMyEstimate(WORK_ORDER_ID, ESTIMATE_ID).await().indefinitely());
-            assertEquals(503, approve.getResponse().getStatus());
-            assertEquals(503, reject.getResponse().getStatus());
-            org.mockito.Mockito.verifyNoInteractions(service);
-        }
     }
 }

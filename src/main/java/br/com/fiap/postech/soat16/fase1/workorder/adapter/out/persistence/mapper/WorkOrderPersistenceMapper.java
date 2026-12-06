@@ -29,6 +29,7 @@ public final class WorkOrderPersistenceMapper {
         workOrder.setOpenedAt(entity.getOpenedAt());
         workOrder.setClosedAt(entity.getClosedAt());
         workOrder.setCancelledAt(entity.getCancelledAt());
+        workOrder.setCancellationReason(entity.getCancellationReason());
         workOrder.setEstimatedValue(entity.getEstimatedValue());
         workOrder.setFinalValue(entity.getFinalValue());
         AuditPersistenceMapper.copyToDomain(entity, workOrder);
@@ -72,6 +73,7 @@ public final class WorkOrderPersistenceMapper {
         target.setOpenedAt(source.getOpenedAt());
         target.setClosedAt(source.getClosedAt());
         target.setCancelledAt(source.getCancelledAt());
+        target.setCancellationReason(source.getCancellationReason());
         target.setEstimatedValue(source.getEstimatedValue());
         target.setFinalValue(source.getFinalValue());
     }

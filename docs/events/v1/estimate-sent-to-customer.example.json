@@ -1,0 +1,11 @@
+{
+  "eventId": "c1df1606-67da-4d32-9df4-3ef89937f3df",
+  "type": "estimate.sent-to-customer",
+  "version": 1,
+  "sagaId": "05782cb9-b5b6-4b83-9489-467f54e41fce",
+  "correlationId": "64c69c14-84c3-4861-916c-b057979437fe",
+  "causationId": "64e76e2b-ae3f-4a4a-a22f-e31b60d0ccb5",
+  "workOrderId": "84a9a0cc-daf1-4a9f-b438-5cf6e43d4802",
+  "occurredAt": "2026-12-05T12:00:00Z",
+  "data": {"estimateId": "51c454a5-bdcd-44cf-abba-3c97c4630e69"}
+}

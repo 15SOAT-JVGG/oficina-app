@@ -27,7 +27,6 @@ import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.Wo
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderServiceRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderStatusUpdateRequestDto;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.EstimateResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderMetricsResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.openapi.WorkOrderControllerDocs;
@@ -100,22 +99,6 @@ public class WorkOrderController implements WorkOrderControllerDocs {
     @Override
     public Uni<Response> createEstimate(@PathParam("id") UUID id) {
         return service.submitEstimate(id).replaceWith(Response.accepted().build());
-    }
-
-    @PATCH
-    @Path("/{id}/estimate/{estimateId}/approve")
-    @Override
-    public Uni<EstimateResponseDto> approveEstimate(@PathParam("id") UUID id,
-                                                     @PathParam("estimateId") UUID estimateId) {
-        return LegacyFlowUnavailable.response();
-    }
-
-    @PATCH
-    @Path("/{id}/estimate/{estimateId}/reject")
-    @Override
-    public Uni<EstimateResponseDto> rejectEstimate(@PathParam("id") UUID id,
-                                                    @PathParam("estimateId") UUID estimateId) {
-        return LegacyFlowUnavailable.response();
     }
 
     @POST

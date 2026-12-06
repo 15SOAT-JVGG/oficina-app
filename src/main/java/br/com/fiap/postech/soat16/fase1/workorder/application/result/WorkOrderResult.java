@@ -22,17 +22,25 @@ public record WorkOrderResult(
         BigDecimal finalValue,
         UUID assignedWorkerId,
         EstimateProjection.Status estimateProgress,
-        String estimateFailureReason
+        String estimateFailureReason,
+        String cancellationReason
 ) {
     public WorkOrderResult(UUID workOrderId, UUID customerId, UUID vehicleId, String description,
             WorkOrderPriority priority, WorkOrderStatus status, LocalDateTime openedAt, LocalDateTime closedAt,
             LocalDateTime cancelledAt, BigDecimal estimatedValue, BigDecimal finalValue, UUID assignedWorkerId) {
         this(workOrderId, customerId, vehicleId, description, priority, status, openedAt, closedAt, cancelledAt,
-                estimatedValue, finalValue, assignedWorkerId, null, null);
+                estimatedValue, finalValue, assignedWorkerId, null, null, null);
     }
 
     public WorkOrderResult withEstimateProgress(EstimateProjection.Status progress, String reason) {
         return new WorkOrderResult(workOrderId, customerId, vehicleId, description, priority, status, openedAt,
-                closedAt, cancelledAt, estimatedValue, finalValue, assignedWorkerId, progress, reason);
+                closedAt, cancelledAt, estimatedValue, finalValue, assignedWorkerId, progress, reason,
+                cancellationReason);
+    }
+
+    public WorkOrderResult withCancellationReason(String reason) {
+        return new WorkOrderResult(workOrderId, customerId, vehicleId, description, priority, status, openedAt,
+                closedAt, cancelledAt, estimatedValue, finalValue, assignedWorkerId, estimateProgress,
+                estimateFailureReason, reason);
     }
 }

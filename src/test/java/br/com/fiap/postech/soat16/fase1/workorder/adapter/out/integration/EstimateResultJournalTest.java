@@ -173,7 +173,7 @@ class EstimateResultJournalTest {
         verify(session, org.mockito.Mockito.times(2)).createNativeQuery(statement.capture());
         assertTrue(statement.getAllValues().get(1).contains("reservation_status = 'FAILED'"));
         verify(projection).setParameter("code", "INSUFFICIENT_STOCK");
-        verify(projection).setParameter("message", "Estoque insuficiente");
+        verify(projection).setParameter("reason", "Estoque insuficiente");
     }
 
     private static void configureTransaction(MockedStatic<Panache> panache, Mutiny.Session session) {
