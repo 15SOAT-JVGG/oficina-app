@@ -1,4 +1,4 @@
-# Contratos provisórios de eventos (issues #109–#111)
+# Contratos provisórios de eventos (issues #109–#112)
 
 Schemas e exemplos v1 são espelhados nos repositórios produtores e consumidores e validados por testes de contrato.
 O Billing é dono do catálogo, orçamento e decisão; Execution é dono da reserva e fila; OS mantém apenas a projeção
@@ -13,7 +13,8 @@ da ordem. Nenhum serviço consulta o banco de outro.
 | `estimate.cancelled` | Billing | OS | Registra falha de orçamento/reserva; a OS continua em diagnóstico. |
 | `estimate.sent-to-customer` | Billing | OS | Só após `parts.reserved`; a OS entra em `WAITING_APPROVAL`. `causationId` deve apontar ao `parts.reserved` persistido. |
 | `execution.enqueued` | Execution | OS | Após aprovação e reserva, a OS passa a `IN_PROGRESS`. |
-| `parts.released` | Execution | OS | Após recusa, com `reason=CUSTOMER_REJECTION`, conclui a OS com `cancelledAt` e motivo público `recusa`. |
+| `estimate.expired` | Billing | Execution | Expira o orçamento sem decisão; não altera diretamente o status da OS. |
+| `parts.released` | Execution | OS | Confirma a liberação: `CUSTOMER_REJECTION` conclui a OS com motivo público `recusa`; `ESTIMATE_EXPIRED` conclui com motivo público `expiração`. |
 
 O envelope de todo evento tem `eventId`, `type`, `version`, `sagaId`, `correlationId`, `causationId`, `workOrderId`,
 `occurredAt` e `data`, conforme #106. `traceparent` é atributo SNS/SQS, não campo JSON. FIFO agrupa por `workOrderId`;

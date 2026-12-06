@@ -31,6 +31,7 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.result.WorkOrderTr
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.InvalidWorkOrderStatusTransitionException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.WorkOrderNotFoundException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrder;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrderHistory;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrderTrackingToken;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.integration.EstimateProjection;
@@ -155,8 +156,13 @@ public class WorkOrderService {
                                     order.transitionTo(WorkOrderStatus.IN_PROGRESS, true, changedAt));
                         }
                         if ("parts.released".equals(event.type())) {
-                            return repository.saveWithHistory(order,
-                                    order.cancelByCustomerRejection(changedAt));
+                            if (order.getStatus() != WorkOrderStatus.WAITING_APPROVAL) {
+                                return Uni.createFrom().item(order);
+                            }
+                            WorkOrderHistory history = "ESTIMATE_EXPIRED".equals(event.reason())
+                                    ? order.cancelByEstimateExpiration(changedAt)
+                                    : order.cancelByCustomerRejection(changedAt);
+                            return repository.saveWithHistory(order, history);
                         }
                         return Uni.createFrom().item(order);
                     })

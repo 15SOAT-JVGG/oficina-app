@@ -1,5 +1,6 @@
 package br.com.fiap.postech.soat16.fase1.workorder.application.port.out;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.UUID;
@@ -30,8 +31,13 @@ class EstimateReservationResultPortTest {
     }
 
     @Test
-    void releaseRequiresCustomerRejectionReason() {
+    void releaseRejectsUnknownReason() {
         assertThrows(IllegalArgumentException.class, () -> event("parts.released", estimateId, estimateId, null, "OTHER"));
+    }
+
+    @Test
+    void acceptsEstimateExpirationReason() {
+        assertDoesNotThrow(() -> event("parts.released", estimateId, estimateId, null, "ESTIMATE_EXPIRED"));
     }
 
     private EstimateReservationResultPort.Event event(String type, UUID estimate, UUID reservation,
