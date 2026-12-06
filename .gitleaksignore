@@ -17,3 +17,7 @@
 # que importa é a rotação do par que a aplicação usa — gerar um novo com
 # infra/scripts/generate-jwt-pair.sh e regravar JWT_PRIVATE_KEY_B64 e JWT_PUBLIC_KEY_B64.
 98515043a518156cc369deb5396eb4a6d9647d3f:src/main/resources/jwt/privateKey.pem:private-key:1
+
+# False positive verificado: identificador público do projeto SonarCloud, sem capacidade
+# de autenticação. Fingerprint exato do commit que adicionou sonar.projectKey ao arquivo.
+47ab07d4600063ef54f30489b31c16ab9d5dc818:sonar-project.properties:generic-api-key:1
