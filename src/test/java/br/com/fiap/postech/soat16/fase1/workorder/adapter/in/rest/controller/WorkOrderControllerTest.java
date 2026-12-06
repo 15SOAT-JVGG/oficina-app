@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,9 +25,7 @@ import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.Pageab
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableResponseDto;
 import br.com.fiap.postech.soat16.fase1.shared.application.result.PagedResult;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.WorkOrderRestMapper;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderCloseRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderRequestDto;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderServiceRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderStatusUpdateRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.OpenedWorkOrderResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderMetricsResponseDto;
@@ -198,17 +195,13 @@ class WorkOrderControllerTest {
     }
 
     @Test
-    @DisplayName("fluxos legados respondem 503 sem invocar o serviço")
-    void legacyFlowsAreUnavailable() {
-        var labor = new WorkOrderServiceRequestDto("Serviço", BigDecimal.TEN, null);
-        var close = new WorkOrderCloseRequestDto(BigDecimal.TEN);
+    @DisplayName("envio de orçamento segue disponível no OS")
+    void estimateSubmissionRemainsAvailable() {
         var status = new WorkOrderStatusUpdateRequestDto(WorkOrderStatus.WAITING_APPROVAL);
         when(service.submitEstimate(FIXED_UUID)).thenReturn(Uni.createFrom().item(
                 br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateSubmissionPort.Outcome.SUBMITTED));
         var accepted = controller.createEstimate(FIXED_UUID).await().indefinitely();
         assertEquals(202, accepted.getStatus());
-        assertUnavailable(() -> controller.addService(FIXED_UUID, labor).await().indefinitely());
-        assertUnavailable(() -> controller.close(FIXED_UUID, close).await().indefinitely());
         assertUnavailable(() -> controller.updateStatus(FIXED_UUID, status).await().indefinitely());
         org.mockito.Mockito.verify(service).submitEstimate(FIXED_UUID);
     }

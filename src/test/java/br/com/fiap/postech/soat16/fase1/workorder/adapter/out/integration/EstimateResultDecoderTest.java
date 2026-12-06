@@ -83,6 +83,23 @@ class EstimateResultDecoderTest {
                 () -> decoder.decodeReservationResult(reserved.replace("parts.reserved", "estimate.cancelled")));
     }
 
+    @Test
+    void decodesExecutionCompletionWithOptionalFinalAmount() throws Exception {
+        String payload = example("execution-completed");
+        var completion = decoder.decodeExecutionCompleted(payload);
+        assertEquals(0, new java.math.BigDecimal("125.50").compareTo(completion.finalAmount()));
+        assertTrue(decoder.isExecutionCompleted(payload));
+
+        var estimatedAmount = (com.fasterxml.jackson.databind.node.ObjectNode)
+                new ObjectMapper().readTree(payload);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) estimatedAmount.get("data")).remove("finalAmount");
+        assertNull(decoder.decodeExecutionCompleted(new ObjectMapper().writeValueAsString(estimatedAmount)).finalAmount());
+        assertFalse(decoder.isExecutionCompleted(example("estimate-created")));
+        assertThrows(IllegalArgumentException.class, () -> decoder.decodeExecutionCompleted("{"));
+        assertThrows(IllegalArgumentException.class,
+                () -> decoder.decodeExecutionCompleted(payload.replace("125.50", "0")));
+    }
+
     private String example(String name) throws Exception {
         return Files.readString(Path.of("docs/events/v1", name + ".example.json"));
     }

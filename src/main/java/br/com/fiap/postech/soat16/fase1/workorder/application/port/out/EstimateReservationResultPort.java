@@ -33,5 +33,20 @@ public interface EstimateReservationResultPort {
         }
     }
 
+    record CompletionEvent(UUID eventId, UUID workOrderId, UUID causationId, UUID sagaId,
+            UUID correlationId, UUID estimateId, java.math.BigDecimal finalAmount) {
+        public CompletionEvent {
+            if (eventId == null || workOrderId == null || causationId == null || sagaId == null
+                    || correlationId == null || estimateId == null
+                    || finalAmount != null && finalAmount.signum() <= 0) {
+                throw new IllegalArgumentException("Evento de conclusão inválido");
+            }
+        }
+    }
+
     Uni<Outcome> record(Event event);
+
+    default Uni<Outcome> recordCompletion(CompletionEvent event) {
+        return Uni.createFrom().failure(new UnsupportedOperationException("Conclusão de execução indisponível"));
+    }
 }

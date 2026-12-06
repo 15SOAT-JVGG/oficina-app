@@ -23,9 +23,7 @@ import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.exception.LegacyF
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableRequestDto;
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.WorkOrderRestMapper;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderCloseRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderRequestDto;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderServiceRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderStatusUpdateRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderMetricsResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderResponseDto;
@@ -101,19 +99,4 @@ public class WorkOrderController implements WorkOrderControllerDocs {
         return service.submitEstimate(id).replaceWith(Response.accepted().build());
     }
 
-    @POST
-    @Path("/{id}/services")
-    @Override
-    public Uni<Response> addService(@PathParam("id") UUID id,
-                                     @RequestBody @Valid WorkOrderServiceRequestDto dto) {
-        return LegacyFlowUnavailable.response();
-    }
-
-    @PATCH
-    @Path("/{id}/close")
-    @Override
-    public Uni<WorkOrderResponseDto> close(@PathParam("id") UUID id,
-                                            @RequestBody @Valid WorkOrderCloseRequestDto dto) {
-        return LegacyFlowUnavailable.response();
-    }
 }

@@ -93,6 +93,51 @@ public class EstimateResultJournal implements EstimateReservationResultPort {
     }
 
     @Override
+    public Uni<EstimateReservationResultPort.Outcome> recordCompletion(
+            EstimateReservationResultPort.CompletionEvent event) {
+        return Panache.withTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                INSERT INTO oficina_mecanica.work_order_inbox(event_id, work_order_id, event_type)
+                VALUES (:eventId, :workOrderId, 'execution.completed') ON CONFLICT (event_id) DO NOTHING
+                """)
+                .setParameter("eventId", event.eventId())
+                .setParameter("workOrderId", event.workOrderId())
+                .executeUpdate()
+                .flatMap(inserted -> {
+                    if (inserted == 0) {
+                        return Uni.createFrom().item(EstimateReservationResultPort.Outcome.DUPLICATE);
+                    }
+                    var query = session.createNativeQuery("""
+                            UPDATE oficina_mecanica.work_order_estimate_projection p
+                            SET execution_event_id = :eventId
+                            WHERE work_order_id = :workOrderId AND estimate_id = :estimateId
+                              AND saga_id = :sagaId AND correlation_id = :correlationId
+                              AND decision_status = 'ENQUEUED'
+                              AND NOT EXISTS (SELECT 1 FROM oficina_mecanica.work_order_inbox i
+                                  WHERE i.work_order_id = :workOrderId AND i.event_type = 'execution.completed'
+                                    AND i.event_id <> :eventId)
+                            """)
+                            .setParameter("eventId", event.eventId())
+                            .setParameter("workOrderId", event.workOrderId())
+                            .setParameter("estimateId", event.estimateId())
+                            .setParameter("sagaId", event.sagaId())
+                            .setParameter("correlationId", event.correlationId());
+                    return query.executeUpdate().flatMap(updated -> {
+                        if (updated == 1) {
+                            return Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED);
+                        }
+                        return session.createNativeQuery("""
+                                SELECT count(*) FROM oficina_mecanica.work_order_estimate_projection
+                                WHERE work_order_id = :workOrderId
+                                """, Long.class).setParameter("workOrderId", event.workOrderId()).getSingleResult()
+                                .flatMap(count -> count == 0
+                                        ? Uni.createFrom().failure(new IllegalStateException(
+                                                "Projeção da OS ainda não existe"))
+                                        : Uni.createFrom().item(EstimateReservationResultPort.Outcome.IGNORED));
+                    });
+                })));
+    }
+
+    @Override
     public Uni<EstimateReservationResultPort.Outcome> record(EstimateReservationResultPort.Event event) {
         return Panache.withTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
                 INSERT INTO oficina_mecanica.work_order_inbox(event_id, work_order_id, event_type)

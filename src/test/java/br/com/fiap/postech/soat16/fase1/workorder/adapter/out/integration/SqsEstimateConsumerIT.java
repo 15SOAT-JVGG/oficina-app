@@ -144,6 +144,47 @@ class SqsEstimateConsumerIT {
         }
     }
 
+    @Test
+    void completionInboxAndProjectionCommitTogetherAndAreIdempotent() {
+        UUID order = UUID.randomUUID();
+        UUID estimate = UUID.randomUUID();
+        var request = new OpenWorkOrderCommand(UUID.randomUUID(), UUID.randomUUID(), "Teste", WorkOrderPriority.LOW,
+                null, List.of(new OpenWorkOrderCommand.RequestedService(UUID.randomUUID())), List.of());
+        await(() -> Panache.withTransaction(() -> openings.recordOpening(order, request, "customer@example.com")));
+        Object[] ids = await(() -> Panache.withSession(() -> Panache.getSession().flatMap(session -> session
+                .createNativeQuery("SELECT saga_id, correlation_id FROM oficina_mecanica.work_order_estimate_projection "
+                        + "WHERE work_order_id = :id", Object[].class).setParameter("id", order).getSingleResult())));
+        await(() -> Panache.withTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                UPDATE oficina_mecanica.work_order_estimate_projection
+                SET status = 'CRIADO', estimate_id = :estimateId, estimate_data = '{}'::jsonb,
+                    estimate_created_event_id = :estimateEventId, reservation_status = 'RESERVED',
+                    reservation_event_id = :estimateEventId, decision_status = 'ENQUEUED',
+                    execution_event_id = :executionEventId
+                WHERE work_order_id = :workOrderId
+                """).setParameter("estimateId", estimate).setParameter("estimateEventId", UUID.randomUUID())
+                .setParameter("executionEventId", UUID.randomUUID()).setParameter("workOrderId", order).executeUpdate())));
+
+        UUID eventId = UUID.randomUUID();
+        var event = new br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort
+                .CompletionEvent(eventId, order, UUID.randomUUID(), (UUID) ids[0], (UUID) ids[1], estimate,
+                        new java.math.BigDecimal("125.50"));
+        var first = await(() -> results.recordCompletion(event));
+        var repeated = await(() -> results.recordCompletion(event));
+        assertEquals(br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort
+                .Outcome.APPLIED, first);
+        assertEquals(br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort
+                .Outcome.DUPLICATE, repeated);
+        Object[] state = await(() -> Panache.withSession(() -> Panache.getSession().flatMap(session -> session
+                .createNativeQuery("""
+                        SELECT decision_status, (SELECT count(*) FROM oficina_mecanica.work_order_inbox
+                            WHERE event_id = :eventId) FROM oficina_mecanica.work_order_estimate_projection
+                        WHERE work_order_id = :workOrderId
+                        """, Object[].class).setParameter("eventId", eventId)
+                .setParameter("workOrderId", order).getSingleResult())));
+        assertEquals("ENQUEUED", state[0]);
+        assertEquals(1L, ((Number) state[1]).longValue());
+    }
+
     private <T> T await(Supplier<Uni<T>> action) {
         try {
             return VertxContextSupport.subscribeAndAwait(action);

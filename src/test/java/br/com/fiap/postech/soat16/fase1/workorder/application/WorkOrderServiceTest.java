@@ -170,6 +170,46 @@ class WorkOrderServiceTest {
     @DisplayName("estimate reservation")
     class EstimateReservation {
         @Test
+        void executionCompletionClosesAndNotifiesOnlyOnce() {
+            entity.setStatus(WorkOrderStatus.IN_PROGRESS);
+            var event = new EstimateReservationResultPort.CompletionEvent(UUID.randomUUID(), WORK_ORDER_ID,
+                    UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                    new java.math.BigDecimal("125.50"));
+            when(reservationResults.recordCompletion(event))
+                    .thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+            when(repository.saveWithHistory(org.mockito.ArgumentMatchers.eq(entity), any()))
+                    .thenAnswer(invocation -> Uni.createFrom().item((WorkOrder) invocation.getArgument(0)));
+
+            service.applyExecutionCompleted(event).await().indefinitely();
+
+            assertEquals(WorkOrderStatus.COMPLETED, entity.getStatus());
+            assertEquals(new java.math.BigDecimal("125.50"), entity.getFinalValue());
+            verify(notificationService).notifyWorkOrderProgress(org.mockito.ArgumentMatchers.eq(entity), any());
+        }
+
+        @Test
+        void completionWithoutFinalAmountKeepsEstimateAndDuplicateDoesNotNotify() {
+            entity.setStatus(WorkOrderStatus.IN_PROGRESS);
+            entity.setEstimatedValue(new java.math.BigDecimal("88.00"));
+            var event = new EstimateReservationResultPort.CompletionEvent(UUID.randomUUID(), WORK_ORDER_ID,
+                    UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null);
+            when(reservationResults.recordCompletion(event))
+                    .thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED),
+                            Uni.createFrom().item(EstimateReservationResultPort.Outcome.DUPLICATE));
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+            when(repository.saveWithHistory(org.mockito.ArgumentMatchers.eq(entity), any()))
+                    .thenAnswer(invocation -> Uni.createFrom().item((WorkOrder) invocation.getArgument(0)));
+
+            service.applyExecutionCompleted(event).await().indefinitely();
+            service.applyExecutionCompleted(event).await().indefinitely();
+
+            assertEquals(WorkOrderStatus.COMPLETED, entity.getStatus());
+            assertEquals(new java.math.BigDecimal("88.00"), entity.getFinalValue());
+            verify(notificationService).notifyWorkOrderProgress(org.mockito.ArgumentMatchers.eq(entity), any());
+        }
+
+        @Test
         void submitsEstimateAsynchronouslyDuringDiagnosis() {
             entity.setStatus(WorkOrderStatus.DIAGNOSIS);
             when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));

@@ -29,9 +29,9 @@ class LegacyWorkOrderFlowsIT {
                 .body("{\"items\":[{\"partId\":\"" + UUID.randomUUID() + "\",\"quantity\":1}]}")
                 .when().post(base + "/estimate").then().statusCode(404);
         given().auth().oauth2(admin).contentType("application/json").body("{\"description\":\"Reparo\",\"price\":10}")
-                .when().post(base + "/services").then().statusCode(503);
+                .when().post(base + "/services").then().statusCode(404);
         given().auth().oauth2(admin).contentType("application/json").body("{}")
-                .when().patch(base + "/close").then().statusCode(503);
+                .when().patch(base + "/close").then().statusCode(404);
         for (String status : List.of("WAITING_APPROVAL", "IN_PROGRESS", "COMPLETED", "DELIVERED")) {
             given().auth().oauth2(admin).contentType("application/json").body("{\"status\":\"" + status + "\"}")
                     .when().patch(base + "/status").then().statusCode(503);

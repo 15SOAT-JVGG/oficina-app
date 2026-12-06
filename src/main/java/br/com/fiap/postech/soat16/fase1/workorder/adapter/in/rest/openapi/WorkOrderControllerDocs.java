@@ -25,9 +25,7 @@ import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableRequestDto;
 import br.com.fiap.postech.soat16.fase1.shared.adapter.in.rest.pagination.PageableResponseDto;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderCloseRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderRequestDto;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderServiceRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderStatusUpdateRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.OpenedWorkOrderResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderMetricsResponseDto;
@@ -118,25 +116,4 @@ public interface WorkOrderControllerDocs {
     Uni<Response> createEstimate(
             @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
             @PathParam("id") UUID id);
-
-
-    @POST
-    @Path("/{id}/services")
-    @Operation(summary = "Fluxo legado indisponível", description = "Aguarda integração com Billing e Execution.")
-    @APIResponse(responseCode = "503", description = "Fluxo temporariamente indisponível")
-    Uni<Response> addService(
-            @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
-            @PathParam("id") UUID id,
-            @RequestBody(description = "Service data")
-            @Valid WorkOrderServiceRequestDto body);
-
-    @PATCH
-    @Path("/{id}/close")
-    @Operation(summary = "Fluxo legado indisponível", description = "Aguarda integração com Billing e Execution.")
-    @APIResponse(responseCode = "503", description = "Fluxo temporariamente indisponível")
-    Uni<WorkOrderResponseDto> close(
-            @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
-            @PathParam("id") UUID id,
-            @RequestBody(description = "Optional final value override")
-            @Valid WorkOrderCloseRequestDto body);
 }

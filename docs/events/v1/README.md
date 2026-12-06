@@ -13,6 +13,7 @@ da ordem. Nenhum serviço consulta o banco de outro.
 | `estimate.cancelled` | Billing | OS | Registra falha de orçamento/reserva; a OS continua em diagnóstico. |
 | `estimate.sent-to-customer` | Billing | OS | Só após `parts.reserved`; a OS entra em `WAITING_APPROVAL`. `causationId` deve apontar ao `parts.reserved` persistido. |
 | `execution.enqueued` | Execution | OS | Após aprovação e reserva, a OS passa a `IN_PROGRESS`. |
+| `execution.completed` | Execution | OS | Conclui a OS; `data.finalAmount` opcional substitui o valor estimado e dispara o e-mail de acompanhamento. |
 | `parts.released` | Execution | OS | Após recusa, com `reason=CUSTOMER_REJECTION`, conclui a OS com `cancelledAt` e motivo público `recusa`. |
 
 O envelope de todo evento tem `eventId`, `type`, `version`, `sagaId`, `correlationId`, `causationId`, `workOrderId`,

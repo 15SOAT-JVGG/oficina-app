@@ -183,6 +183,51 @@ class EstimateResultJournalTest {
         assertEquals(EstimateReservationResultPort.Outcome.APPLIED, recordDecisionEvent("parts.released"));
     }
 
+    @Test
+    void recordsExecutionCompletionAndHandlesDuplicateAndRepeatedCompletion() {
+        assertEquals(EstimateReservationResultPort.Outcome.APPLIED, recordCompletion(1, 1));
+        assertEquals(EstimateReservationResultPort.Outcome.DUPLICATE, recordCompletion(0, 0));
+        assertEquals(EstimateReservationResultPort.Outcome.IGNORED, recordCompletion(1, 0));
+        assertThrows(IllegalStateException.class, () -> recordCompletion(1, 0, 0));
+    }
+
+    @Test
+    void rejectsCompletionWithoutIdsOrWithNonPositiveFinalAmount() {
+        assertThrows(IllegalArgumentException.class, () -> new EstimateReservationResultPort.CompletionEvent(
+                null, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null));
+        assertThrows(IllegalArgumentException.class, () -> new EstimateReservationResultPort.CompletionEvent(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), java.math.BigDecimal.ZERO));
+    }
+
+    private EstimateReservationResultPort.Outcome recordCompletion(int inserted, int updated) {
+        return recordCompletion(inserted, updated, 1);
+    }
+
+    private EstimateReservationResultPort.Outcome recordCompletion(int inserted, int updated, long projectionCount) {
+        Mutiny.Session session = mock(Mutiny.Session.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query inbox = mock(Mutiny.Query.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query projection = mock(Mutiny.Query.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query<Long> count = mock(Mutiny.Query.class);
+        when(session.createNativeQuery(anyString())).thenReturn(inbox, projection);
+        when(session.createNativeQuery(anyString(), org.mockito.ArgumentMatchers.eq(Long.class))).thenReturn(count);
+        when(inbox.setParameter(anyString(), any())).thenReturn(inbox);
+        when(inbox.executeUpdate()).thenReturn(Uni.createFrom().item(inserted));
+        when(projection.setParameter(anyString(), any())).thenReturn(projection);
+        when(projection.executeUpdate()).thenReturn(Uni.createFrom().item(updated));
+        when(count.setParameter(anyString(), any())).thenReturn(count);
+        when(count.getSingleResult()).thenReturn(Uni.createFrom().item(projectionCount));
+        var event = new EstimateReservationResultPort.CompletionEvent(UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null);
+        try (MockedStatic<Panache> panache = mockStatic(Panache.class)) {
+            configureAnyTransaction(panache, session);
+            return journal.recordCompletion(event).await().indefinitely();
+        }
+    }
+
     private EstimateReservationResultPort.Outcome recordDecisionEvent(String type) {
         Mutiny.Session session = mock(Mutiny.Session.class);
         @SuppressWarnings("unchecked")
