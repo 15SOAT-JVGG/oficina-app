@@ -1,0 +1,15 @@
+{
+  "eventId": "a489a013-261a-4729-97c7-351638aa6a41",
+  "version": 1,
+  "sagaId": "05782cb9-b5b6-4b83-9489-467f54e41fce",
+  "correlationId": "64c69c14-84c3-4861-916c-b057979437fe",
+  "causationId": "af8ecf8d-6d9c-413d-b0f1-25ad38106b50",
+  "workOrderId": "84a9a0cc-daf1-4a9f-b438-5cf6e43d4802",
+  "occurredAt": "2026-12-05T12:00:00Z",
+  "type": "estimate.cancelled",
+  "data": {
+    "estimateId": "f8704183-ff4c-4e39-a5a9-6d43f9694869",
+    "code": "INSUFFICIENT_STOCK",
+    "reason": "Stock unavailable"
+  }
+}
