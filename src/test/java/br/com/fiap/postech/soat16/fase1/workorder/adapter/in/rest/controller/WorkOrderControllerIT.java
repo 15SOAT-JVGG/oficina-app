@@ -70,7 +70,6 @@ import io.smallrye.mutiny.Uni;
 class WorkOrderControllerIT {
 
     private static final String WORK_ORDERS_PATH = "/v1/work-orders";
-    private static final String DECISION_LINK_MARKER = "/v1/public/work-orders/estimate-decisions/";
     private static final String TRACKING_LINK_MARKER = "/v1/public/work-orders/tracking/";
     private static final AtomicInteger PLATE_COUNTER = new AtomicInteger();
 
@@ -584,16 +583,6 @@ class WorkOrderControllerIT {
 
     }
 
-    @Nested
-    @DisplayName("PATCH /v1/work-orders/{id}/estimate/{estimateId}/approve — approveEstimate")
-    class ApproveEstimate {
-
-
-
-
-
-
-    }
 
     @Nested
     @DisplayName("POST /v1/work-orders/{id}/services — addService")
@@ -642,33 +631,12 @@ class WorkOrderControllerIT {
         }
     }
 
-    @Nested
-    @DisplayName("Orçamento (peças + serviços), rejeição e estoque")
-    class EstimateDecisionAndStock {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    }
 
     @Nested
     @DisplayName("Canal público do cliente — /v1/public/work-orders")
     class PublicChannel {
 
         private static final String PUBLIC_PATH = "/v1/public/work-orders";
-        private static final String DECISION_PATH = PUBLIC_PATH + "/estimate-decisions/";
         private static final String TRACKING_PATH = PUBLIC_PATH + "/tracking/";
 
         @Test

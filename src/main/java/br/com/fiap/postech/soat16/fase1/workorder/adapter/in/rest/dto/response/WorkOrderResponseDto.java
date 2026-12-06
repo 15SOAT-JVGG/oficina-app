@@ -27,5 +27,6 @@ public record WorkOrderResponseDto(
     BigDecimal finalValue,
     UUID assignedWorkerId,
     EstimateProjection.Status estimateProgress,
-    String estimateFailureReason
+    String estimateFailureReason,
+    String cancellationReason
 ) { }

@@ -20,7 +20,8 @@ class EventSchemaTest {
     private static final Path EVENTS = Path.of("docs/events/v1");
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final List<String> EVENT_NAMES = List.of(
-            "work-order-opened", "estimate-created", "estimate-creation-failed");
+            "work-order-opened", "estimate-created", "estimate-creation-failed", "parts-reserved",
+            "estimate-cancelled", "estimate-sent-to-customer", "execution-enqueued", "parts-released");
 
     @Test
     void examplesConformAndInvalidEnvelopesAreRejected() throws Exception {

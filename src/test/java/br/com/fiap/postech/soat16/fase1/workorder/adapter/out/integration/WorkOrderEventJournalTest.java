@@ -43,7 +43,7 @@ class WorkOrderEventJournalTest {
 
         try (MockedStatic<Panache> panache = mockStatic(Panache.class)) {
             panache.when(Panache::getSession).thenReturn(Uni.createFrom().item(session));
-            journal.recordOpening(UUID.randomUUID(), request).await().indefinitely();
+            journal.recordOpening(UUID.randomUUID(), request, "customer@example.com").await().indefinitely();
         }
 
         verify(insert).setParameter("status", null);

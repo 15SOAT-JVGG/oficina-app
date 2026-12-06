@@ -101,7 +101,8 @@ public class WorkOrderService {
                         .flatMap(vehicle -> resolveAssignedWorker(request.assignedWorkerId())
                                 .flatMap(worker -> repository.save(WorkOrder.open(customer, vehicle, worker,
                                         request.description(), request.priority(), openedAt)))))
-                .flatMap(order -> eventJournal.recordOpening(order.getId(), request)
+                .flatMap(order -> eventJournal.recordOpening(order.getId(), request,
+                                order.getCustomer().getEmail())
                         .chain(() -> notifyProgress(order, openedAt))
                         .replaceWith(() -> new OpenWorkOrderResult(request.hasInitialRequest()
                                 ? mapper.toResult(order).withEstimateProgress(EstimateProjection.Status.AGUARDANDO, null)
@@ -135,15 +136,30 @@ public class WorkOrderService {
     public Uni<EstimateReservationResultPort.Outcome> applyReservationResult(
             EstimateReservationResultPort.Event event) {
         return reservationResults.record(event).flatMap(outcome -> {
-            if (outcome != EstimateReservationResultPort.Outcome.APPLIED
-                    || !"parts.reserved".equals(event.type())) {
+            if (outcome != EstimateReservationResultPort.Outcome.APPLIED) {
+                return Uni.createFrom().item(outcome);
+            }
+            if ("parts.reserved".equals(event.type()) || "estimate.cancelled".equals(event.type())) {
                 return Uni.createFrom().item(outcome);
             }
             return repository.findByWorkOrderId(event.workOrderId())
                     .onItem().ifNull().failWith(WorkOrderNotFoundException::new)
-                    .flatMap(order -> repository.saveWithHistory(order,
-                            order.transitionTo(WorkOrderStatus.WAITING_APPROVAL, false,
-                                    LocalDateTime.now(BUSINESS_ZONE))))
+                    .flatMap(order -> {
+                        LocalDateTime changedAt = LocalDateTime.now(BUSINESS_ZONE);
+                        if ("estimate.sent-to-customer".equals(event.type())) {
+                            return repository.saveWithHistory(order,
+                                    order.transitionTo(WorkOrderStatus.WAITING_APPROVAL, false, changedAt));
+                        }
+                        if ("execution.enqueued".equals(event.type())) {
+                            return repository.saveWithHistory(order,
+                                    order.transitionTo(WorkOrderStatus.IN_PROGRESS, true, changedAt));
+                        }
+                        if ("parts.released".equals(event.type())) {
+                            return repository.saveWithHistory(order,
+                                    order.cancelByCustomerRejection(changedAt));
+                        }
+                        return Uni.createFrom().item(order);
+                    })
                     .replaceWith(outcome);
         });
     }

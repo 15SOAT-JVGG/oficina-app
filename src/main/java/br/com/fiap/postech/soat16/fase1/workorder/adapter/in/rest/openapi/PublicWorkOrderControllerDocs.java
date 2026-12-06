@@ -2,7 +2,6 @@ package br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.openapi;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
@@ -16,7 +15,6 @@ import org.eclipse.microprofile.openapi.annotations.parameters.Parameter;
 import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.EstimateResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderTrackingResponseDto;
 
 import io.smallrye.mutiny.Uni;
@@ -24,13 +22,14 @@ import io.smallrye.mutiny.Uni;
 /**
  * Canal voltado ao cliente final, separado das APIs administrativas. Nada aqui é acessível por id:
  * o acompanhamento exige o token assinado que a oficina enviou por e-mail e vale trinta dias.
- * A decisão de orçamento está indisponível durante a integração.
+ * Decisões de orçamento são encaminhadas ao Billing pelo gateway; o OS mantém o tracking.
  */
 @Path("/v1/public/work-orders")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 @Tag(name = "Client — Work Orders",
-        description = "Client-facing endpoints to track a work order and decide on its estimate")
+        description = "Client-facing tracking endpoint; estimate decisions belong to Billing")
+@FunctionalInterface
 public interface PublicWorkOrderControllerDocs {
 
     @GET
@@ -49,13 +48,4 @@ public interface PublicWorkOrderControllerDocs {
                     required = true, in = ParameterIn.PATH)
             @PathParam("token") String token);
 
-    @POST
-    @Path("/estimate-decisions/{token}")
-    @Consumes(MediaType.WILDCARD)
-    @Operation(summary = "Decisão indisponível", description = "Aguarda integração com Billing.")
-    @APIResponse(responseCode = "503", description = "Fluxo temporariamente indisponível")
-    Uni<EstimateResponseDto> decideEstimate(
-            @Parameter(name = "token", description = "Signed single-use estimate decision token",
-                    required = true, in = ParameterIn.PATH)
-            @PathParam("token") String token);
 }

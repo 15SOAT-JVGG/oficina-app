@@ -177,6 +177,8 @@ services:
         condition: service_healthy
       jwt-keys:
         condition: service_completed_successfully
+      localstack:
+        condition: service_healthy
     volumes:
       - jwt_keys:/etc/jwt:ro
     environment:

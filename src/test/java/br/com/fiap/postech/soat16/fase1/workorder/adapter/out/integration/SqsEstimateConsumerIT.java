@@ -74,7 +74,7 @@ class SqsEstimateConsumerIT {
                 UUID order = UUID.randomUUID();
                 var request = new OpenWorkOrderCommand(UUID.randomUUID(), UUID.randomUUID(), "Teste", WorkOrderPriority.LOW,
                         null, List.of(new OpenWorkOrderCommand.RequestedService(UUID.randomUUID())), List.of());
-                await(() -> Panache.withTransaction(() -> openings.recordOpening(order, request)));
+                await(() -> Panache.withTransaction(() -> openings.recordOpening(order, request, "customer@example.com")));
                 Object[] ids = await(() -> Panache.withSession(() -> Panache.getSession().flatMap(session -> session
                         .createNativeQuery("""
                                 SELECT opening_event_id, saga_id, correlation_id

@@ -36,8 +36,6 @@ class PublicWorkOrderControllerTest {
     private PublicWorkOrderController controller;
 
     private static final UUID WORK_ORDER_ID = UUID.fromString("3fa85f64-5717-4562-b3fc-2c963f66afa6");
-    private static final UUID ESTIMATE_ID = UUID.fromString("c3b79cde-2872-4053-9622-37605bf124a3");
-    private static final String DECISION_TOKEN = "signed-decision-token";
     private static final String TRACKING_TOKEN = "signed-tracking-token";
 
     private WorkOrderTrackingResult tracking;
@@ -46,7 +44,7 @@ class PublicWorkOrderControllerTest {
     void setUp() {
         controller = new PublicWorkOrderController(service);
         tracking = new WorkOrderTrackingResult(WORK_ORDER_ID, WorkOrderStatus.WAITING_APPROVAL,
-            LocalDateTime.of(2026, 1, 10, 9, 0), null, null);
+            LocalDateTime.of(2026, 1, 10, 9, 0), null, null, null);
     }
 
     @Nested
@@ -96,12 +94,4 @@ class PublicWorkOrderControllerTest {
         }
     }
 
-    @Test
-    @DisplayName("decisão pública responde 503 sem consumir o token")
-    void decisionIsUnavailable() {
-        var error = assertThrows(jakarta.ws.rs.WebApplicationException.class,
-                () -> controller.decideEstimate(DECISION_TOKEN).await().indefinitely());
-        assertEquals(503, error.getResponse().getStatus());
-        org.mockito.Mockito.verifyNoInteractions(service);
-    }
 }

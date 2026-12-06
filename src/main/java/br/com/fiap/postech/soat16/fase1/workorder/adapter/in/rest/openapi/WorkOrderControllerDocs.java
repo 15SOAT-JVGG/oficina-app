@@ -29,7 +29,6 @@ import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.Wo
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderServiceRequestDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.request.WorkOrderStatusUpdateRequestDto;
-import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.EstimateResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.OpenedWorkOrderResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderMetricsResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderResponseDto;
@@ -120,27 +119,6 @@ public interface WorkOrderControllerDocs {
             @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
             @PathParam("id") UUID id);
 
-    @PATCH
-    @Path("/{id}/estimate/{estimateId}/approve")
-    @Operation(summary = "Fluxo legado indisponível", description = "Aguarda integração com Billing e Execution.")
-    @APIResponse(responseCode = "503", description = "Fluxo temporariamente indisponível")
-    Uni<EstimateResponseDto> approveEstimate(
-            @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
-            @PathParam("id") UUID id,
-            @Parameter(name = "estimateId", description = "Estimate identifier", required = true,
-                    in = ParameterIn.PATH)
-            @PathParam("estimateId") UUID estimateId);
-
-    @PATCH
-    @Path("/{id}/estimate/{estimateId}/reject")
-    @Operation(summary = "Fluxo legado indisponível", description = "Aguarda integração com Billing e Execution.")
-    @APIResponse(responseCode = "503", description = "Fluxo temporariamente indisponível")
-    Uni<EstimateResponseDto> rejectEstimate(
-            @Parameter(name = "id", description = "Work order identifier", required = true, in = ParameterIn.PATH)
-            @PathParam("id") UUID id,
-            @Parameter(name = "estimateId", description = "Estimate identifier", required = true,
-                    in = ParameterIn.PATH)
-            @PathParam("estimateId") UUID estimateId);
 
     @POST
     @Path("/{id}/services")

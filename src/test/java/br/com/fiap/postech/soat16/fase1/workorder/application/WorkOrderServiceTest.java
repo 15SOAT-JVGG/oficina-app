@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -104,7 +106,7 @@ class WorkOrderServiceTest {
                 mapper, notificationService, trackingTokenSignature);
 
         lenient().when(estimateProgress.findProgress(any())).thenReturn(Uni.createFrom().nullItem());
-        lenient().when(eventJournal.recordOpening(org.mockito.ArgumentMatchers.nullable(UUID.class), any()))
+        lenient().when(eventJournal.recordOpening(org.mockito.ArgumentMatchers.nullable(UUID.class), any(), any()))
                 .thenReturn(Uni.createFrom().voidItem());
         lenient().when(notificationService.notifyWorkOrderProgress(any(), any()))
                 .thenReturn(Uni.createFrom().voidItem());
@@ -181,21 +183,71 @@ class WorkOrderServiceTest {
         }
 
         @Test
-        void acceptsReservationAndMovesOrderToWaitingApproval() {
+        void reservationAloneDoesNotMoveOrderToWaitingApproval() {
             entity.setStatus(WorkOrderStatus.DIAGNOSIS);
             UUID estimateId = UUID.randomUUID();
             var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "parts.reserved", WORK_ORDER_ID,
                     UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
                     estimateId, null, null);
             when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+            var result = service.applyReservationResult(event).await().indefinitely();
+
+            assertEquals(EstimateReservationResultPort.Outcome.APPLIED, result);
+            assertEquals(WorkOrderStatus.DIAGNOSIS, entity.getStatus());
+            verify(repository, never()).saveWithHistory(any(), any());
+        }
+
+        @Test
+        void sentEstimateMovesOrderToWaitingApproval() {
+            entity.setStatus(WorkOrderStatus.DIAGNOSIS);
+            UUID estimateId = UUID.randomUUID();
+            var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "estimate.sent-to-customer",
+                    WORK_ORDER_ID, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                    null, null, null);
+            when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
             when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
             when(repository.saveWithHistory(org.mockito.ArgumentMatchers.eq(entity), any()))
                     .thenAnswer(invocation -> Uni.createFrom().item((WorkOrder) invocation.getArgument(0)));
 
-            var result = service.applyReservationResult(event).await().indefinitely();
+            service.applyReservationResult(event).await().indefinitely();
 
-            assertEquals(EstimateReservationResultPort.Outcome.APPLIED, result);
-            verify(repository).saveWithHistory(org.mockito.ArgumentMatchers.eq(entity), any());
+            assertEquals(WorkOrderStatus.WAITING_APPROVAL, entity.getStatus());
+        }
+
+        @Test
+        void enqueuedExecutionMovesOrderToInProgress() {
+            entity.setStatus(WorkOrderStatus.WAITING_APPROVAL);
+            UUID estimateId = UUID.randomUUID();
+            var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "execution.enqueued",
+                    WORK_ORDER_ID, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                    estimateId, null, null);
+            when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+            when(repository.saveWithHistory(org.mockito.ArgumentMatchers.eq(entity), any()))
+                    .thenAnswer(invocation -> Uni.createFrom().item((WorkOrder) invocation.getArgument(0)));
+
+            service.applyReservationResult(event).await().indefinitely();
+
+            assertEquals(WorkOrderStatus.IN_PROGRESS, entity.getStatus());
+        }
+
+        @Test
+        void confirmedRejectionReleaseClosesOrderWithPublicReason() {
+            entity.setStatus(WorkOrderStatus.WAITING_APPROVAL);
+            UUID estimateId = UUID.randomUUID();
+            var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "parts.released",
+                    WORK_ORDER_ID, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                    estimateId, null, "CUSTOMER_REJECTION");
+            when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+            when(repository.saveWithHistory(org.mockito.ArgumentMatchers.eq(entity), any()))
+                    .thenAnswer(invocation -> Uni.createFrom().item((WorkOrder) invocation.getArgument(0)));
+
+            service.applyReservationResult(event).await().indefinitely();
+
+            assertEquals(WorkOrderStatus.COMPLETED, entity.getStatus());
+            assertEquals("recusa", entity.getCancellationReason());
+            org.junit.jupiter.api.Assertions.assertNotNull(entity.getCancelledAt());
         }
 
         @Test
@@ -260,7 +312,7 @@ class WorkOrderServiceTest {
         @DisplayName("deve devolver apenas o andamento da OS do link apresentado")
         void shouldReturnTheTrackedWorkOrder() {
             WorkOrderTrackingResult tracking = new WorkOrderTrackingResult(WORK_ORDER_ID,
-                    WorkOrderStatus.RECEIVED, LocalDateTime.now(), null, null);
+                    WorkOrderStatus.RECEIVED, LocalDateTime.now(), null, null, null);
             when(trackingTokenSignature.read(SIGNED_TOKEN)).thenReturn(
                     WorkOrderTrackingToken.issue(WORK_ORDER_ID, LocalDateTime.now()));
             when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
@@ -401,7 +453,7 @@ class WorkOrderServiceTest {
                     List.of(new OpenWorkOrderCommand.RequestedService(SERVICE_ITEM_ID)),
                     List.of(new OpenWorkOrderCommand.RequestedPart(PART_ID, 3)));
             var result = service.create(request).await().indefinitely();
-            verify(eventJournal).recordOpening(org.mockito.ArgumentMatchers.nullable(UUID.class), org.mockito.ArgumentMatchers.eq(request));
+            verify(eventJournal).recordOpening(nullable(UUID.class), eq(request), any());
         }
 
         @Test

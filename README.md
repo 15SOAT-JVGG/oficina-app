@@ -617,7 +617,8 @@ pendente por cobertura de código novo abaixo de 80%.
 
 O Compose lê o checkout do Billing em `../oficina-billing` por padrão; `BILLING_SOURCE` altera
 esse caminho. Há um PostgreSQL para cada serviço, LocalStack para SNS/SQS e um gateway em
-`http://localhost:8080`. O gateway encaminha `/admin/services` e `/admin/parts` ao Billing;
+`http://localhost:8080`. O gateway encaminha `/admin/services`, `/admin/parts` e as rotas de decisão
+pública, do cliente e administrativas ao Billing; o tracking público permanece no OS.
 `GET /admin/parts/low-stock` e `PATCH /admin/parts/{id}/stock` são encaminhados ao OS,
 que verifica autorização e responde `503` com `LEGACY_FLOW_UNAVAILABLE` enquanto o estoque não é
 integrado. O consumidor e o publicador do OS recebem configuração local via Compose; para execução
@@ -628,12 +629,14 @@ credenciais AWS apropriadas ao ambiente. Sem os endereços, os workers permanece
 Durante a transição, o OS responde `503` com `LEGACY_FLOW_UNAVAILABLE` nas operações que
 dependem do orçamento e estoque locais:
 
-- `PATCH /v1/work-orders/{id}/estimate/{estimateId}/approve` e `/reject`;
 - `POST /v1/work-orders/{id}/services` e `PATCH /v1/work-orders/{id}/close`;
 - `PATCH /v1/work-orders/{id}/status` para `WAITING_APPROVAL`, `IN_PROGRESS`, `COMPLETED` e `DELIVERED`;
-- `PATCH /v1/me/work-orders/{id}/estimate/{estimateId}/approve` e `/reject`;
-- `POST /v1/public/work-orders/estimate-decisions/{token}`;
 - `GET /admin/parts/low-stock` e `PATCH /admin/parts/{id}/stock`.
+
+As rotas `PATCH /v1/work-orders/{id}/estimate/{estimateId}/approve|reject`,
+`PATCH /v1/me/work-orders/{id}/estimate/{estimateId}/approve|reject` e
+`POST /v1/public/work-orders/estimate-decisions/{token}` são mantidas pelo gateway e encaminhadas ao Billing.
+O serviço OS não anuncia nem implementa endpoints de decisão.
 
 A abertura, as consultas e a transição para `DIAGNOSIS` permanecem disponíveis. Os bloqueios
 administrativos e do cliente respeitam a autorização; a decisão por link permanece pública.
@@ -646,8 +649,10 @@ já criou o orçamento. A OS não recebe preços nem IDs de peça do cliente: pu
 `parts` derivados de `catalogItemId` e `quantity` do snapshot persistido pelo Billing. A outbox torna
 a publicação repetível sem criar nova reserva.
 
-`parts.reserved` é deduplicado pela inbox e, se corresponder à solicitação pendente, muda a OS para
-`WAITING_APPROVAL`. `estimate.cancelled` registra código e mensagem da falha de estoque; a OS
+`parts.reserved` é deduplicado pela inbox, mas mantém a OS em `DIAGNOSIS`. Só `estimate.sent-to-customer`,
+com causa correspondente à reserva armazenada, muda a OS para `WAITING_APPROVAL`. `execution.enqueued`
+muda para `IN_PROGRESS`. Após recusa, `parts.released` com `CUSTOMER_REJECTION` conclui a OS e publica
+`cancelledAt` e `cancellationReason: "recusa"`. `estimate.cancelled` registra código e mensagem da falha de estoque; a OS
 permanece em `DIAGNOSIS` e expõe a mensagem como motivo do progresso do orçamento.
 Os schemas v1, incluindo a solicitação e os resultados, estão em [`docs/events/v1`](docs/events/v1/README.md).
 

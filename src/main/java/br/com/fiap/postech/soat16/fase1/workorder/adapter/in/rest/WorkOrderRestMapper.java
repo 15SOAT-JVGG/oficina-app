@@ -81,7 +81,8 @@ public final class WorkOrderRestMapper {
                 result.finalValue(),
                 result.assignedWorkerId(),
                 result.estimateProgress(),
-                result.estimateFailureReason());
+                result.estimateFailureReason(),
+                result.cancellationReason());
     }
 
     public static WorkOrderTrackingResponseDto toResponse(WorkOrderTrackingResult result) {
@@ -90,7 +91,8 @@ public final class WorkOrderRestMapper {
                 result.status(),
                 result.openedAt(),
                 result.closedAt(),
-                result.cancelledAt());
+                result.cancelledAt(),
+                result.cancellationReason());
     }
 
     public static WorkOrderMetricsResponseDto toResponse(WorkOrderMetricsResult result) {

@@ -53,15 +53,27 @@ class EstimateResultDecoderTest {
         var cancelled = decoder.decodeReservationResult(example("estimate-cancelled"));
         assertEquals("estimate.cancelled", cancelled.type());
         assertEquals("INSUFFICIENT_STOCK", cancelled.code());
-        assertEquals("Stock unavailable", cancelled.message());
+        assertEquals("Stock unavailable", cancelled.reason());
+        assertEquals("estimate.sent-to-customer",
+                decoder.decodeReservationResult(example("estimate-sent-to-customer")).type());
+        assertEquals("execution.enqueued",
+                decoder.decodeReservationResult(example("execution-enqueued")).type());
+        assertEquals("CUSTOMER_REJECTION",
+                decoder.decodeReservationResult(example("parts-released")).reason());
     }
 
     @Test
     void detectsReservationTypesAndRejectsMalformedReservationMessages() throws Exception {
         String reserved = example("parts-reserved");
         String cancelled = example("estimate-cancelled");
+        String sent = example("estimate-sent-to-customer");
+        String enqueued = example("execution-enqueued");
+        String released = example("parts-released");
         assertTrue(decoder.isReservationResult(reserved));
         assertTrue(decoder.isReservationResult(cancelled));
+        assertTrue(decoder.isReservationResult(sent));
+        assertTrue(decoder.isReservationResult(enqueued));
+        assertTrue(decoder.isReservationResult(released));
         assertFalse(decoder.isReservationResult(example("estimate-created")));
         assertThrows(IllegalArgumentException.class, () -> decoder.isReservationResult("{"));
         assertThrows(IllegalArgumentException.class, () -> decoder.decodeReservationResult("{"));

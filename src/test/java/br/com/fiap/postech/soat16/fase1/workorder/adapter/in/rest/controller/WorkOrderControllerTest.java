@@ -200,7 +200,6 @@ class WorkOrderControllerTest {
     @Test
     @DisplayName("fluxos legados respondem 503 sem invocar o serviço")
     void legacyFlowsAreUnavailable() {
-        UUID estimate = UUID.randomUUID();
         var labor = new WorkOrderServiceRequestDto("Serviço", BigDecimal.TEN, null);
         var close = new WorkOrderCloseRequestDto(BigDecimal.TEN);
         var status = new WorkOrderStatusUpdateRequestDto(WorkOrderStatus.WAITING_APPROVAL);
@@ -208,8 +207,6 @@ class WorkOrderControllerTest {
                 br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateSubmissionPort.Outcome.SUBMITTED));
         var accepted = controller.createEstimate(FIXED_UUID).await().indefinitely();
         assertEquals(202, accepted.getStatus());
-        assertUnavailable(() -> controller.approveEstimate(FIXED_UUID, estimate).await().indefinitely());
-        assertUnavailable(() -> controller.rejectEstimate(FIXED_UUID, estimate).await().indefinitely());
         assertUnavailable(() -> controller.addService(FIXED_UUID, labor).await().indefinitely());
         assertUnavailable(() -> controller.close(FIXED_UUID, close).await().indefinitely());
         assertUnavailable(() -> controller.updateStatus(FIXED_UUID, status).await().indefinitely());

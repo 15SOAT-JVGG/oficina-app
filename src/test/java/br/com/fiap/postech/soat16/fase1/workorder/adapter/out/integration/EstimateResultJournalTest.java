@@ -173,7 +173,37 @@ class EstimateResultJournalTest {
         verify(session, org.mockito.Mockito.times(2)).createNativeQuery(statement.capture());
         assertTrue(statement.getAllValues().get(1).contains("reservation_status = 'FAILED'"));
         verify(projection).setParameter("code", "INSUFFICIENT_STOCK");
-        verify(projection).setParameter("message", "Estoque insuficiente");
+        verify(projection).setParameter("reason", "Estoque insuficiente");
+    }
+
+    @Test
+    void appliesSentEnqueuedAndReleasedDecisionEvents() {
+        assertEquals(EstimateReservationResultPort.Outcome.APPLIED, recordDecisionEvent("estimate.sent-to-customer"));
+        assertEquals(EstimateReservationResultPort.Outcome.APPLIED, recordDecisionEvent("execution.enqueued"));
+        assertEquals(EstimateReservationResultPort.Outcome.APPLIED, recordDecisionEvent("parts.released"));
+    }
+
+    private EstimateReservationResultPort.Outcome recordDecisionEvent(String type) {
+        Mutiny.Session session = mock(Mutiny.Session.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query inbox = mock(Mutiny.Query.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query projection = mock(Mutiny.Query.class);
+        when(session.createNativeQuery(anyString())).thenReturn(inbox, projection);
+        when(inbox.setParameter(anyString(), any())).thenReturn(inbox);
+        when(inbox.executeUpdate()).thenReturn(Uni.createFrom().item(1));
+        when(projection.setParameter(anyString(), any())).thenReturn(projection);
+        when(projection.executeUpdate()).thenReturn(Uni.createFrom().item(1));
+        UUID estimateId = UUID.randomUUID();
+        var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), type, UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                "estimate.sent-to-customer".equals(type) ? null : estimateId,
+                null, "parts.released".equals(type) ? "CUSTOMER_REJECTION" : null);
+
+        try (MockedStatic<Panache> panache = mockStatic(Panache.class)) {
+            configureAnyTransaction(panache, session);
+            return journal.record(event).await().indefinitely();
+        }
     }
 
     private static void configureTransaction(MockedStatic<Panache> panache, Mutiny.Session session) {

@@ -37,18 +37,19 @@ awslocal sqs set-queue-attributes --queue-url "$execution_queue" --attributes "$
 awslocal sns subscribe --topic-arn "$os_topic" --protocol sqs --notification-endpoint "$execution_queue_arn" \
     --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"work-order.estimate-submission-requested\"]}"}'
 awslocal sns subscribe --topic-arn "$billing_topic" --protocol sqs --notification-endpoint "$execution_queue_arn" \
-    --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"part.created\",\"estimate.rejected\",\"estimate.expired\"]}"}'
+    --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"part.created\",\"estimate.approved\",\"estimate.rejected\",\"estimate.expired\"]}"}'
 os_billing_subscription=$(awslocal sns list-subscriptions-by-topic --topic-arn "$billing_topic" \
     --query "Subscriptions[?Endpoint=='$os_queue_arn'].SubscriptionArn | [0]" --output text)
 if [ "$os_billing_subscription" = "None" ] || [ -z "$os_billing_subscription" ]; then
     awslocal sns subscribe --topic-arn "$billing_topic" --protocol sqs --notification-endpoint "$os_queue_arn" \
-        --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"estimate.created\",\"estimate.creation-failed\",\"estimate.cancelled\"]}"}'
+        --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"estimate.created\",\"estimate.creation-failed\",\"estimate.cancelled\",\"estimate.sent-to-customer\"]}"}'
 else
     awslocal sns set-subscription-attributes --subscription-arn "$os_billing_subscription" \
         --attribute-name FilterPolicy \
-        --attribute-value '{"type":["estimate.created","estimate.creation-failed","estimate.cancelled"]}'
+        --attribute-value '{"type":["estimate.created","estimate.creation-failed","estimate.cancelled","estimate.sent-to-customer"]}'
 fi
 awslocal sns subscribe --topic-arn "$execution_topic" --protocol sqs --notification-endpoint "$os_queue_arn" \
-    --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"parts.reserved\"]}"}'
+    --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"parts.reserved\",\"execution.enqueued\",\"parts.released\"]}"}'
 awslocal sns subscribe --topic-arn "$execution_topic" --protocol sqs --notification-endpoint "$billing_queue_arn" \
     --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"parts.reserved\",\"parts.reservation-failed\"]}"}'
+touch /tmp/oficina-execution-events-ready

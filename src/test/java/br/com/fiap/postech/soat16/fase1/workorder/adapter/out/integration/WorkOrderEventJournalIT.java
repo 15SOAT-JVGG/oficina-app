@@ -43,7 +43,7 @@ class WorkOrderEventJournalIT {
     void recordsOpeningAndProjectionTogether() throws Exception {
         UUID orderId = UUID.randomUUID();
         var request = request(true);
-        await(() -> Panache.withTransaction(() -> journal.recordOpening(orderId, request)));
+        await(() -> Panache.withTransaction(() -> journal.recordOpening(orderId, request, "customer@example.com")));
         Object[] row = await(() -> Panache.withSession(() -> Panache.getSession().flatMap(session -> session
                 .createNativeQuery("""
                         SELECT CAST(o.payload AS text), p.status
@@ -55,6 +55,9 @@ class WorkOrderEventJournalIT {
                 Path.of("docs/events/v1/work-order-opened.schema.json").toFile()));
         var errors = schema.validate(mapper.readTree((String) row[0]));
         assertTrue(errors.isEmpty(), () -> errors.toString() + " payload=" + row[0]);
+        var opening = mapper.readTree((String) row[0]);
+        assertEquals(request.customerId().toString(), opening.path("data").path("customerId").asText());
+        assertEquals("customer@example.com", opening.path("data").path("customerEmail").asText());
         assertEquals("AGUARDANDO", row[1]);
     }
 
@@ -62,8 +65,8 @@ class WorkOrderEventJournalIT {
     void rollsBackBothRecordsOnProjectionConflict() {
         UUID orderId = UUID.randomUUID();
         assertThrows(IllegalStateException.class, () -> await(() -> Panache.withTransaction(() ->
-                journal.recordOpening(orderId, request(false))
-                        .chain(() -> journal.recordOpening(orderId, request(false))))));
+                journal.recordOpening(orderId, request(false), "customer@example.com")
+                        .chain(() -> journal.recordOpening(orderId, request(false), "customer@example.com")))));
         Number count = await(() -> Panache.withSession(() -> Panache.getSession().flatMap(session -> session
                 .createNativeQuery("""
                         SELECT count(*) FROM oficina_mecanica.work_order_outbox WHERE work_order_id = :id
@@ -74,7 +77,7 @@ class WorkOrderEventJournalIT {
     @Test
     void handlesDuplicateAndConflictingResultsWithoutOverwritingProjection() {
         UUID orderId = UUID.randomUUID();
-        await(() -> Panache.withTransaction(() -> journal.recordOpening(orderId, request(true))));
+        await(() -> Panache.withTransaction(() -> journal.recordOpening(orderId, request(true), "customer@example.com")));
         Object[] ids = await(() -> Panache.withSession(() -> Panache.getSession().flatMap(session -> session
                 .createNativeQuery("""
                         SELECT opening_event_id, saga_id, correlation_id
@@ -97,7 +100,7 @@ class WorkOrderEventJournalIT {
     @Test
     void ignoresOtherCorrelationAndRecordsFailureReason() {
         UUID orderId = UUID.randomUUID();
-        await(() -> Panache.withTransaction(() -> journal.recordOpening(orderId, request(true))));
+        await(() -> Panache.withTransaction(() -> journal.recordOpening(orderId, request(true), "customer@example.com")));
         Object[] ids = await(() -> Panache.withSession(() -> Panache.getSession().flatMap(session -> session
                 .createNativeQuery("""
                         SELECT opening_event_id, saga_id, correlation_id

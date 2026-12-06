@@ -75,6 +75,9 @@ public class WorkOrderJpaEntity extends AuditableJpaEntity {
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
 
+    @Column(name = "cancellation_reason", length = 80)
+    private String cancellationReason;
+
     @Column(name = "estimated_value", precision = 10, scale = 2)
     private BigDecimal estimatedValue;
 

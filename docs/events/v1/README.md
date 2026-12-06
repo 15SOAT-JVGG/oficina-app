@@ -1,31 +1,27 @@
-# Contratos provisórios de eventos da integração (issue #109)
+# Contratos provisórios de eventos (issues #109–#111)
 
-Os schemas e exemplos v1 estão copiados como documentação e recursos de execução nos dois serviços.
-A Oficina publica `work-order.opened` na outbox e consome os resultados; o Billing consome abertura,
-resolve referências no seu catálogo e publica `estimate.created` ou `estimate.creation-failed`.
-Testes de contrato em ambos os repositórios validam exemplos e mensagens serializadas. O fluxo do
-Billing também é exercitado com PostgreSQL e SNS/SQS LocalStack. Apesar dessa cobertura, estes eventos
-permanecem provisórios até validação conjunta do contrato pelo Billing e pelo OS; os exemplos não
-representam eventos reais.
+Schemas e exemplos v1 são espelhados nos repositórios produtores e consumidores e validados por testes de contrato.
+O Billing é dono do catálogo, orçamento e decisão; Execution é dono da reserva e fila; OS mantém apenas a projeção
+da ordem. Nenhum serviço consulta o banco de outro.
 
-| Arquivo | Produtor | Consumidor |
-| --- | --- | --- |
-| `work-order-opened` | OS | Billing |
-| `estimate-created` | Billing | OS |
-| `estimate-creation-failed` | Billing | OS |
-| `work-order-estimate-submission-requested` | OS | Execution |
-| `parts-reserved` | Execution | OS |
-| `estimate-cancelled` | Billing | OS |
+| Evento | Produtor | Consumidor | Efeito |
+| --- | --- | --- | --- |
+| `work-order.opened` | OS | Billing | Cria o orçamento assíncrono. Inclui `customerId`, `customerEmail`, serviços e peças; nunca CPF ou token. |
+| `estimate.created` / `estimate.creation-failed` | Billing | OS | Atualiza a projeção inicial do orçamento. |
+| `work-order.estimate-submission-requested` | OS | Execution | Solicita reserva com `partId` extraído do snapshot validado pelo Billing e `reservationId = estimateId`. |
+| `parts.reserved` | Execution | OS, Billing | Confirma reserva. Não muda o status da OS. |
+| `estimate.cancelled` | Billing | OS | Registra falha de orçamento/reserva; a OS continua em diagnóstico. |
+| `estimate.sent-to-customer` | Billing | OS | Só após `parts.reserved`; a OS entra em `WAITING_APPROVAL`. `causationId` deve apontar ao `parts.reserved` persistido. |
+| `execution.enqueued` | Execution | OS | Após aprovação e reserva, a OS passa a `IN_PROGRESS`. |
+| `parts.released` | Execution | OS | Após recusa, com `reason=CUSTOMER_REJECTION`, conclui a OS com `cancelledAt` e motivo público `recusa`. |
 
-O envelope segue a spec #106; `traceparent` é atributo da mensagem, não campo JSON. SNS/SQS FIFO
-agrupa por `workOrderId` e deduplica por `eventId`; a inbox persistida continua necessária. A abertura
-tem `causationId` nulo. Os dois resultados usam o `eventId` da abertura como `causationId`.
+O envelope de todo evento tem `eventId`, `type`, `version`, `sagaId`, `correlationId`, `causationId`, `workOrderId`,
+`occurredAt` e `data`, conforme #106. `traceparent` é atributo SNS/SQS, não campo JSON. FIFO agrupa por `workOrderId`;
+inbox por `eventId` segue obrigatória. Eventos sem projeção correspondente ou que cheguem antes da dependência local
+falham sem ACK para que a fila os retente. Um evento com projeção existente, mas sem estado/causa compatível, também
+não altera a OS.
 
-Uma abertura sem solicitação inicial contém `services` e `parts` vazios e não cria orçamento inicial.
-Quando há itens, identificadores são referências ao catálogo Billing e são resolvidos pelo Billing, não
-pelo schema. Uma referência inválida ou serviço inativo resulta em falha sem orçamento parcial. O
-schema valida a forma do evento, mas não substitui invariantes transacionais, deduplicação ou validação
-de resultados contra a OS/saga/correlação/causa pendente. A solicitação de reserva usa o
-`catalogItemId` do snapshot do orçamento já validado pelo Billing como `partId`, e define
-`reservationId = estimateId`; `parts.reserved` deve repetir esses identificadores e usar o evento da
-solicitação como `causationId`. `estimate.cancelled` informa `estimateId`, `code` e `reason`.
+`execution.enqueued` e `parts.released` têm `causationId` não nulo, mas a OS não consome os eventos Billing
+`estimate.approved`/`estimate.rejected` e portanto não consegue comparar esse ID remoto com sua inbox. Para esses
+resultados, a OS valida envelope, saga, correlação, OS, orçamento, reserva e estado prévio. O gateway mantém o tracking
+público no OS e encaminha somente as rotas de decisão pública/cliente/administrativa para Billing.
