@@ -19,17 +19,10 @@ name: Workflow CI
 
 on:
   workflow_dispatch:
-    inputs:
-      skip_tests:
-        description: "Skip unit tests during build"
-        type: boolean
-        default: false
 
   pull_request:
     branches: [main, homolog, production, codex/fase4-issue-111, codex/fase4-issue-116]
-    types: [opened, synchronize]
-    paths-ignore:
-      - "**/*.md"
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -102,22 +95,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      # A escolha entra por variável de ambiente, e não interpolada no comando: expressão
-      # do GitHub dentro de `run` é injeção de shell, porque o valor é colado no script
-      # antes de o shell existir.
       - name: Build, testes e gates de qualidade
-        env:
-          SKIP_TESTS: ${{ inputs.skip_tests }}
-        run: |
-          if [[ "$SKIP_TESTS" == "true" ]]; then
-            ./mvnw --batch-mode verify -DskipTests
-          else
-            ./mvnw --batch-mode verify -Pitest
-          fi
+        run: ./mvnw --batch-mode verify -Pitest
 
       # O relatório é o que permite conferir a cobertura de um PR sem rodar nada local.
       - name: Publica o relatório de cobertura
-        if: ${{ !cancelled() && !inputs.skip_tests }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
@@ -126,7 +109,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Publica o relatório Cucumber
-        if: ${{ !cancelled() && !inputs.skip_tests }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: cucumber-report
@@ -185,7 +168,8 @@ jobs:
             -Dsonar.organization="$SONAR_ORGANIZATION" \
             -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.qualitygate.wait=true
-          response="$(curl --fail --silent --show-error --retry 3 \
+          sonar_auth="$(printf '%s:' "$SONAR_TOKEN" | base64 --wrap=0)"
+          response="$(curl --fail --silent --show-error --retry 3 --header "Authorization: Basic $sonar_auth" \
             "https://sonarcloud.io/api/measures/component?component=${SONAR_PROJECT_KEY}&metricKeys=new_coverage,new_lines_to_cover&pullRequest=${PR_NUMBER}")"
           lines_to_cover="$(jq -r '[.component.measures[]? | select(.metric == "new_lines_to_cover") | .periods[0].value][0] // "0"' <<< "$response")"
           if [[ "$lines_to_cover" == "0" ]]; then
