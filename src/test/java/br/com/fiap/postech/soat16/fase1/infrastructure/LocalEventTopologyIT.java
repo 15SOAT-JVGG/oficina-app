@@ -24,7 +24,7 @@ import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 
 class LocalEventTopologyIT {
     @Test
-    void createsFifoQueuesWithFiltersAndDeadLetterQueues() {
+    void createsFifoQueuesWithFiltersAndDeadLetterQueues() throws Exception {
         try (var stack = new GenericContainer<>(DockerImageName.parse("localstack/localstack:3.8"))
                 .withEnv("SERVICES", "sns,sqs").withEnv("SQS_ENDPOINT_STRATEGY", "path")
                 .withCopyFileToContainer(MountableFile.forHostPath(Path.of("infra/localstack/setup-events.sh")),
@@ -50,6 +50,33 @@ class LocalEventTopologyIT {
                 assertEquals(1, received.size());
                 assertEquals("estimate.created", received.getFirst().messageAttributes().get("type").stringValue());
                 assertEquals("{}", received.getFirst().body());
+
+                String dlq = sqs.getQueueUrl(builder -> builder.queueName("os-events-dlq.fifo")).queueUrl();
+                String eventId = UUID.randomUUID().toString();
+                String failedEvent = "{\"eventId\":\"" + eventId + "\"}";
+                sqs.sendMessage(builder -> builder.queueUrl(queue).messageBody(failedEvent)
+                        .messageGroupId(eventId).messageDeduplicationId(UUID.randomUUID().toString()));
+                for (int attempt = 0; attempt < 10; attempt++) {
+                    var retry = sqs.receiveMessage(builder -> builder.queueUrl(queue).maxNumberOfMessages(1)
+                            .waitTimeSeconds(1).visibilityTimeout(0)).messages();
+                    if (retry.isEmpty()) {
+                        break;
+                    }
+                    assertEquals(failedEvent, retry.getFirst().body());
+                }
+                var deadLetter = sqs.receiveMessage(builder -> builder.queueUrl(dlq).maxNumberOfMessages(1)
+                        .waitTimeSeconds(5)).messages();
+                assertEquals(1, deadLetter.size(), "mensagem sem ACK deve ser movida para a DLQ");
+                assertEquals(failedEvent, deadLetter.getFirst().body());
+                sqs.deleteMessage(builder -> builder.queueUrl(dlq).receiptHandle(deadLetter.getFirst().receiptHandle()));
+
+                sqs.sendMessage(builder -> builder.queueUrl(queue).messageBody(deadLetter.getFirst().body())
+                        .messageGroupId(eventId).messageDeduplicationId(UUID.randomUUID().toString()));
+                var redriven = sqs.receiveMessage(builder -> builder.queueUrl(queue).maxNumberOfMessages(1)
+                        .waitTimeSeconds(5)).messages();
+                assertEquals(1, redriven.size());
+                assertEquals(eventId, new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readTree(redriven.getFirst().body()).path("eventId").asText());
             }
         }
     }
