@@ -28,3 +28,8 @@ Funcionalidade: Fluxo assíncrono da ordem de serviço
     Dado uma OS recém-aberta
     Quando o mesmo evento de orçamento é entregue duas vezes
     Então o evento é registrado uma única vez
+
+  Cenário: Falha da execução exige revisão manual sem cancelar a OS
+    Dado uma OS com orçamento aguardando aprovação
+    Quando a execução falha depois de iniciada
+    Então a OS permanece em execução e exibe o motivo para revisão manual

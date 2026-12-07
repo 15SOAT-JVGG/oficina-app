@@ -69,6 +69,7 @@ public class WorkOrderLifecycleSteps {
         state.estimateCreated = null;
         state.resultingStatus = null;
         state.inboxEventCount = 0;
+        state.resultEventId = null;
         seedParticipants();
         state.scenarioPrepared = true;
     }
@@ -144,8 +145,10 @@ public class WorkOrderLifecycleSteps {
     @When("o Billing informa que falta uma peça")
     public void billingReportsMissingPart() throws Exception {
         var failure = event("estimate.creation-failed", UUID.randomUUID(), state.openingEventId);
+        state.resultEventId = UUID.fromString(failure.path("eventId").asText());
         failure.putObject("data").put("code", "PART_NOT_FOUND").put("message", "Peça não encontrada");
         send(failure);
+        state.inboxEventCount = countInbox(state.resultEventId);
     }
 
     @Given("uma OS com orçamento aguardando aprovação")
@@ -163,6 +166,20 @@ public class WorkOrderLifecycleSteps {
     @When("o orçamento expira")
     public void estimateExpires() throws Exception {
         releaseParts("ESTIMATE_EXPIRED");
+    }
+
+    @When("a execução falha depois de iniciada")
+    public void executionFailsAfterStarting() throws Exception {
+        var enqueued = event("execution.enqueued", UUID.randomUUID(), state.approvalEventId);
+        enqueued.putObject("data").put("estimateId", state.estimateId.toString())
+                .put("reservationId", state.estimateId.toString());
+        send(enqueued);
+        state.resultEventId = UUID.randomUUID();
+        var failed = event("execution.failed", state.resultEventId, UUID.fromString(enqueued.path("eventId").asText()));
+        failed.putObject("data").put("estimateId", state.estimateId.toString())
+                .put("code", "EXECUTION_FAILED").put("reason", "Falha no reparo");
+        send(failed);
+        state.inboxEventCount = countInbox(state.resultEventId);
     }
 
     @When("o mesmo evento de orçamento é entregue duas vezes")
@@ -187,6 +204,7 @@ public class WorkOrderLifecycleSteps {
         var current = status();
         assertEquals("FALHOU", current.path("estimateProgress").asText());
         assertEquals("Peça não encontrada", current.path("estimateFailureReason").asText());
+        assertEquals(1, state.inboxEventCount, "A falha de estoque deve ser registrada na inbox uma única vez");
     }
 
     @Then("a OS é concluída com cancelamento por recusa")
@@ -194,6 +212,7 @@ public class WorkOrderLifecycleSteps {
         var current = status();
         assertEquals("COMPLETED", current.path("status").asText());
         assertEquals("recusa", current.path("cancellationReason").asText());
+        assertEquals(1, state.inboxEventCount, "A confirmação da compensação deve ser registrada uma única vez");
     }
 
     @Then("a OS é concluída com cancelamento por expiração")
@@ -201,6 +220,15 @@ public class WorkOrderLifecycleSteps {
         var current = status();
         assertEquals("COMPLETED", current.path("status").asText());
         assertEquals("expiração", current.path("cancellationReason").asText());
+        assertEquals(1, state.inboxEventCount, "A confirmação da compensação deve ser registrada uma única vez");
+    }
+
+    @Then("a OS permanece em execução e exibe o motivo para revisão manual")
+    public void orderRemainsInProgressForManualReview() {
+        var current = status();
+        assertEquals("IN_PROGRESS", current.path("status").asText());
+        assertEquals("Falha no reparo", current.path("manualReviewReason").asText());
+        assertEquals(1, state.inboxEventCount, "A falha de execução deve ser registrada na inbox uma única vez");
     }
 
     @Then("o evento é registrado uma única vez")
@@ -235,10 +263,12 @@ public class WorkOrderLifecycleSteps {
 
     private void releaseParts(String reason) throws Exception {
         var released = event("parts.released", UUID.randomUUID(), state.approvalEventId);
+        state.resultEventId = UUID.fromString(released.path("eventId").asText());
         released.putObject("data").put("estimateId", state.estimateId.toString())
                 .put("reservationId", state.estimateId.toString())
                 .put("reason", reason);
         send(released);
+        state.inboxEventCount = countInbox(state.resultEventId);
     }
 
     private void changeStatus(String nextStatus) {
