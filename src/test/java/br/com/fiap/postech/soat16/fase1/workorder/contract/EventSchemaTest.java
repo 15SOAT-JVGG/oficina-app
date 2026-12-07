@@ -22,7 +22,7 @@ class EventSchemaTest {
     private static final List<String> EVENT_NAMES = List.of(
             "work-order-opened", "estimate-created", "estimate-creation-failed", "parts-reserved",
             "estimate-cancelled", "estimate-sent-to-customer", "execution-enqueued", "parts-released",
-            "execution-completed", "billing-charge-issued", "payment-confirmed");
+            "execution-completed", "execution-failed", "billing-charge-issued", "payment-confirmed");
 
     @Test
     void examplesConformAndInvalidEnvelopesAreRejected() throws Exception {
@@ -89,6 +89,16 @@ class EventSchemaTest {
         ((ObjectNode) example.get("data")).remove("finalAmount");
         assertTrue(schema.validate(example).isEmpty());
         ((ObjectNode) example.get("data")).put("finalAmount", 0);
+        assertFalse(schema.validate(example).isEmpty());
+    }
+
+    @Test
+    void executionFailureRequiresReasonAndValidCausalityEnvelope() throws Exception {
+        JsonSchema schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
+                .getSchema(MAPPER.readTree(EVENTS.resolve("execution-failed.schema.json").toFile()));
+        ObjectNode example = (ObjectNode) MAPPER.readTree(EVENTS.resolve("execution-failed.example.json").toFile());
+        assertTrue(schema.validate(example).isEmpty());
+        ((ObjectNode) example.get("data")).put("reason", "");
         assertFalse(schema.validate(example).isEmpty());
     }
 }

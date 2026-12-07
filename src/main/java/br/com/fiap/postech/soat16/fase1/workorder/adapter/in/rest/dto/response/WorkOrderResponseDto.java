@@ -33,7 +33,9 @@ public record WorkOrderResponseDto(
     PaymentStatus paymentStatus,
     UUID chargeId,
     BigDecimal chargeAmount,
-    String chargeCurrency
+    String chargeCurrency,
+    String manualReviewReason,
+    LocalDateTime manualReviewAt
 ) {
     public WorkOrderResponseDto(UUID workOrderId, UUID customerId, UUID vehicleId, String description,
             WorkOrderPriority priority, WorkOrderStatus status, LocalDateTime openedAt, LocalDateTime closedAt,
@@ -41,6 +43,6 @@ public record WorkOrderResponseDto(
             EstimateProjection.Status estimateProgress, String estimateFailureReason, String cancellationReason) {
         this(workOrderId, customerId, vehicleId, description, priority, status, openedAt, closedAt, cancelledAt,
                 estimatedValue, finalValue, assignedWorkerId, estimateProgress, estimateFailureReason,
-                cancellationReason, null, null, null, null);
+                cancellationReason, null, null, null, null, null, null);
     }
 }

@@ -71,6 +71,10 @@ public class WorkOrder extends AuditableEntity {
 
     private String chargeCurrency;
 
+    private String manualReviewReason;
+
+    private LocalDateTime manualReviewAt;
+
     public static WorkOrder open(Customer customer, Vehicle vehicle, Worker assignedWorker,
             String description, WorkOrderPriority priority, LocalDateTime openedAt) {
         var workOrder = new WorkOrder();
@@ -138,9 +142,17 @@ public class WorkOrder extends AuditableEntity {
     }
 
     public void ensureMutable() {
-        if (status == WorkOrderStatus.DELIVERED || wasCancelled()) {
+        if (status == WorkOrderStatus.DELIVERED || wasCancelled() || manualReviewAt != null) {
             throw new WorkOrderLockedException();
         }
+    }
+
+    public void markUnderManualReview(String reason, LocalDateTime reviewedAt) {
+        if (status != WorkOrderStatus.IN_PROGRESS || reason == null || reason.isBlank() || reviewedAt == null) {
+            throw new IllegalArgumentException("A valid in-progress execution failure is required");
+        }
+        manualReviewReason = reason.trim();
+        manualReviewAt = reviewedAt;
     }
 
     public void ensureClosable() {

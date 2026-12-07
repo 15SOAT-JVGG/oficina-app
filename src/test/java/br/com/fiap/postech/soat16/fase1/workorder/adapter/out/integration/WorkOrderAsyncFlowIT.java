@@ -266,6 +266,26 @@ class WorkOrderAsyncFlowIT {
                     await(consumer::receive);
                     given().auth().oauth2(token).when().get("/v1/work-orders/" + secondOrder).then().statusCode(200)
                             .body("status", org.hamcrest.Matchers.equalTo("IN_PROGRESS"));
+
+                    ObjectNode failed = (ObjectNode) mapper.readTree(
+                            Path.of("docs/events/v1/execution-failed.example.json").toFile());
+                    failed.put("eventId", UUID.randomUUID().toString());
+                    failed.put("workOrderId", secondOrder);
+                    failed.put("causationId", enqueued.path("eventId").asText());
+                    failed.put("sagaId", reservationRequest.path("sagaId").asText());
+                    failed.put("correlationId", reservationRequest.path("correlationId").asText());
+                    ((ObjectNode) failed.path("data")).put("estimateId", estimateId.toString())
+                            .put("reason", "Falha no reparo");
+                    sqs.sendMessage(builder -> builder.queueUrl(osQueue).messageBody(failed.toString())
+                            .messageGroupId(secondOrder).messageDeduplicationId(UUID.randomUUID().toString()));
+                    await(consumer::receive);
+                    given().auth().oauth2(token).when().get("/v1/work-orders/" + secondOrder).then().statusCode(200)
+                            .body("status", org.hamcrest.Matchers.equalTo("IN_PROGRESS"))
+                            .body("manualReviewReason", org.hamcrest.Matchers.equalTo("Falha no reparo"))
+                            .body("cancelledAt", org.hamcrest.Matchers.nullValue());
+                    given().auth().oauth2(token).when().get("/v1/work-orders").then().statusCode(200)
+                            .body("content.find { it.workOrderId == '%s' }.manualReviewReason".formatted(secondOrder),
+                                    org.hamcrest.Matchers.equalTo("Falha no reparo"));
                 } finally {
                     consumer.close();
                     transport.close();

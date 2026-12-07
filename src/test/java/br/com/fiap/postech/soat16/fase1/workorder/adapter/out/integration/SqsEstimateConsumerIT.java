@@ -1,7 +1,6 @@
 package br.com.fiap.postech.soat16.fase1.workorder.adapter.out.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -111,7 +110,7 @@ class SqsEstimateConsumerIT {
                     String body = mapper.writeValueAsString(event);
                     sqs.sendMessage(builder -> builder.queueUrl(queue).messageBody(body)
                             .messageGroupId(order.toString()).messageDeduplicationId(UUID.randomUUID().toString()));
-                    assertThrows(IllegalStateException.class, () -> await(consumer::receive));
+                    await(consumer::receive);
                     Object[] committed = await(() -> Panache.withSession(() -> Panache.getSession().flatMap(session -> session
                             .createNativeQuery("""
                                     SELECT status, (SELECT count(*) FROM oficina_mecanica.work_order_inbox

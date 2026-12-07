@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -185,6 +186,33 @@ class WorkOrderTest {
 
             assertThrows(WorkOrderLockedException.class,
                     () -> order.transitionTo(WorkOrderStatus.DIAGNOSIS, false, CHANGED_AT));
+        }
+
+        @Test
+        @DisplayName("keeps failed execution in progress and locks it for manual review")
+        void marksExecutionForManualReviewWithoutCancelling() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.IN_PROGRESS);
+
+            order.markUnderManualReview("Falha no reparo", CHANGED_AT);
+
+            assertEquals(WorkOrderStatus.IN_PROGRESS, order.getStatus());
+            assertEquals("Falha no reparo", order.getManualReviewReason());
+            assertEquals(CHANGED_AT, order.getManualReviewAt());
+            assertNull(order.getCancelledAt());
+            assertThrows(WorkOrderLockedException.class,
+                    () -> order.transitionTo(WorkOrderStatus.COMPLETED, true, CHANGED_AT.plusMinutes(1)));
+        }
+
+        @Test
+        @DisplayName("requires an active execution and a nonblank reason for manual review")
+        void rejectsInvalidManualReview() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.DIAGNOSIS);
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> order.markUnderManualReview("Falha", CHANGED_AT));
+            order.setStatus(WorkOrderStatus.IN_PROGRESS);
+            assertThrows(IllegalArgumentException.class,
+                    () -> order.markUnderManualReview("  ", CHANGED_AT));
         }
 
         @Test

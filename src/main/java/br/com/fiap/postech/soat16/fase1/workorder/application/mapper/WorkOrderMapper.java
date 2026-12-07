@@ -27,7 +27,8 @@ public class WorkOrderMapper {
                 entity.getFinalValue(),
                 entity.getAssignedWorker() != null ? entity.getAssignedWorker().getId() : null,
                 null, null, entity.getCancellationReason(), entity.getPaymentStatus(), entity.getChargeId(),
-                entity.getChargeAmount(), entity.getChargeCurrency()
+                entity.getChargeAmount(), entity.getChargeCurrency(), entity.getManualReviewReason(),
+                entity.getManualReviewAt()
         ).withCancellationReason(entity.getCancellationReason());
     }
 

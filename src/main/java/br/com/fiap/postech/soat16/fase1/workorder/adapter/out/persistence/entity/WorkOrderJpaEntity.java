@@ -32,7 +32,8 @@ import lombok.Setter;
 @Entity(name = "WorkOrder")
 @Table(name = "work_order", schema = "oficina_mecanica",
         check = @CheckConstraint(name = "ck_work_order_status_canonical",
-                constraint = WorkOrderJpaEntity.STATUS_CONSTRAINT))
+                constraint = WorkOrderJpaEntity.STATUS_CONSTRAINT + " AND "
+                        + "((manual_review_reason IS NULL) = (manual_review_at IS NULL))"))
 @Getter
 @Setter
 public class WorkOrderJpaEntity extends AuditableJpaEntity {
@@ -86,6 +87,12 @@ public class WorkOrderJpaEntity extends AuditableJpaEntity {
 
     @Column(name = "final_value", precision = 10, scale = 2)
     private BigDecimal finalValue;
+
+    @Column(name = "manual_review_reason", columnDefinition = "text")
+    private String manualReviewReason;
+
+    @Column(name = "manual_review_at")
+    private LocalDateTime manualReviewAt;
 
     @OneToOne(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "work_order_id", referencedColumnName = "work_order_id", insertable = false, updatable = false)

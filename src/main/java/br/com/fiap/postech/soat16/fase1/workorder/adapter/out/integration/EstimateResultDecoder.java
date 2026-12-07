@@ -29,16 +29,18 @@ public class EstimateResultDecoder {
         var config = new SchemaValidatorsConfig();
         config.setFormatAssertionsEnabled(true);
         var factory = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
-        schemas = Map.of("estimate.created", load(factory, config, "estimate-created"),
-                "estimate.creation-failed", load(factory, config, "estimate-creation-failed"),
-                "parts.reserved", load(factory, config, "parts-reserved"),
-                "estimate.cancelled", load(factory, config, "estimate-cancelled"),
-                "estimate.sent-to-customer", load(factory, config, "estimate-sent-to-customer"),
-                "execution.enqueued", load(factory, config, "execution-enqueued"),
-                "execution.completed", load(factory, config, "execution-completed"),
-                "parts.released", load(factory, config, "parts-released"),
-                "billing.charge-issued", load(factory, config, "billing-charge-issued"),
-                "payment.confirmed", load(factory, config, "payment-confirmed"));
+        schemas = Map.ofEntries(
+                Map.entry("estimate.created", load(factory, config, "estimate-created")),
+                Map.entry("estimate.creation-failed", load(factory, config, "estimate-creation-failed")),
+                Map.entry("parts.reserved", load(factory, config, "parts-reserved")),
+                Map.entry("estimate.cancelled", load(factory, config, "estimate-cancelled")),
+                Map.entry("estimate.sent-to-customer", load(factory, config, "estimate-sent-to-customer")),
+                Map.entry("execution.enqueued", load(factory, config, "execution-enqueued")),
+                Map.entry("execution.completed", load(factory, config, "execution-completed")),
+                Map.entry("execution.failed", load(factory, config, "execution-failed")),
+                Map.entry("parts.released", load(factory, config, "parts-released")),
+                Map.entry("billing.charge-issued", load(factory, config, "billing-charge-issued")),
+                Map.entry("payment.confirmed", load(factory, config, "payment-confirmed")));
     }
 
     public EstimateResultJournal.Event decode(String payload) {
@@ -67,7 +69,7 @@ public class EstimateResultDecoder {
         try {
             String type = mapper.readTree(payload).path("type").asText();
             return java.util.Set.of("parts.reserved", "estimate.cancelled", "estimate.sent-to-customer",
-                    "execution.enqueued", "parts.released").contains(type);
+                    "execution.enqueued", "parts.released", "execution.failed").contains(type);
         } catch (IOException exception) {
             throw new IllegalArgumentException("JSON de evento inválido", exception);
         }
@@ -114,6 +116,14 @@ public class EstimateResultDecoder {
     public boolean isExecutionCompleted(String payload) {
         try {
             return "execution.completed".equals(mapper.readTree(payload).path("type").asText());
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("JSON de evento inválido", exception);
+        }
+    }
+
+    public boolean isExecutionFailed(String payload) {
+        try {
+            return "execution.failed".equals(mapper.readTree(payload).path("type").asText());
         } catch (IOException exception) {
             throw new IllegalArgumentException("JSON de evento inválido", exception);
         }

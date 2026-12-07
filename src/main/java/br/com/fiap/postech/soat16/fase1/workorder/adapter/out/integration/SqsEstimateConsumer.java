@@ -17,7 +17,9 @@ import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
+import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityRequest;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageRequest;
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
 @ApplicationScoped
@@ -60,7 +62,8 @@ public class SqsEstimateConsumer {
         String queue = queueUrl.orElseThrow();
         var context = Vertx.currentContext();
         var request = ReceiveMessageRequest.builder().queueUrl(queue).maxNumberOfMessages(1)
-                .waitTimeSeconds(1).messageAttributeNames("All").build();
+                .waitTimeSeconds(1).messageAttributeNames("All")
+                .messageSystemAttributeNames(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT).build();
         return Uni.createFrom().completionStage(() -> client().receiveMessage(request))
                 .emitOn(task -> context.runOnContext(ignored -> task.run()))
                 .flatMap(response -> {
@@ -68,23 +71,44 @@ public class SqsEstimateConsumer {
                         return Uni.createFrom().voidItem();
                     }
                     var message = response.messages().getFirst();
-                    Uni<?> handled;
-                    if (decoder.isExecutionCompleted(message.body())) {
-                        handled = workOrderService.applyExecutionCompleted(
-                                decoder.decodeExecutionCompleted(message.body()));
-                    } else if (decoder.isPaymentEvent(message.body())) {
-                        handled = workOrderService.applyPaymentEvent(decoder.decodePaymentEvent(message.body()));
-                    } else if (decoder.isReservationResult(message.body())) {
-                        handled = workOrderService.applyReservationResult(decoder.decodeReservationResult(message.body()));
-                    } else {
-                        handled = journal.record(decoder.decode(message.body()));
-                    }
-                    return handled
+                    return Uni.createFrom().deferred(() -> handle(message.body()))
                             .chain(() -> Uni.createFrom().completionStage(() -> client().deleteMessage(
                                     DeleteMessageRequest.builder().queueUrl(queue)
                                             .receiptHandle(message.receiptHandle()).build())))
-                            .replaceWithVoid();
+                            .replaceWithVoid()
+                            .onFailure().call(error -> retry(queue, message, error))
+                            .onFailure().invoke(error -> Log.error("Falha ao programar nova entrega da mensagem", error))
+                            .onFailure().recoverWithNull().replaceWithVoid();
                 });
+    }
+
+    private Uni<?> handle(String body) {
+        if (decoder.isExecutionCompleted(body)) {
+            return workOrderService.applyExecutionCompleted(decoder.decodeExecutionCompleted(body));
+        }
+        if (decoder.isExecutionFailed(body)) {
+            return workOrderService.applyReservationResult(decoder.decodeReservationResult(body));
+        }
+        if (decoder.isPaymentEvent(body)) {
+            return workOrderService.applyPaymentEvent(decoder.decodePaymentEvent(body));
+        }
+        if (decoder.isReservationResult(body)) {
+            return workOrderService.applyReservationResult(decoder.decodeReservationResult(body));
+        }
+        return journal.record(decoder.decode(body));
+    }
+
+    private Uni<Void> retry(String queue, software.amazon.awssdk.services.sqs.model.Message message, Throwable error) {
+        String receiveCount = message.attributes().get(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT);
+        int delay = SqsRetryPolicy.visibilitySeconds(receiveCount);
+        if (receiveCount != null && receiveCount.matches("[0-9]+") && Integer.parseInt(receiveCount) >= 5) {
+            Log.errorf(error, "OS SQS event reached the redrive threshold; preserving it for the configured DLQ");
+        } else {
+            Log.errorf(error, "OS SQS event failed; retry scheduled in %d seconds", delay);
+        }
+        return Uni.createFrom().completionStage(() -> client().changeMessageVisibility(
+                ChangeMessageVisibilityRequest.builder().queueUrl(queue).receiptHandle(message.receiptHandle())
+                        .visibilityTimeout(delay).build())).replaceWithVoid();
     }
 
     private synchronized SqsAsyncClient client() {

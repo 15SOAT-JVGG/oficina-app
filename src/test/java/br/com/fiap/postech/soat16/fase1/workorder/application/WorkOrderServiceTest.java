@@ -277,6 +277,26 @@ class WorkOrderServiceTest {
         }
 
         @Test
+        void failedExecutionKeepsOrderInProgressAndStoresManualReviewReason() {
+            entity.setStatus(WorkOrderStatus.IN_PROGRESS);
+            UUID estimateId = UUID.randomUUID();
+            var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "execution.failed",
+                    WORK_ORDER_ID, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                    null, "EXECUTION_FAILED", "Falha no reparo");
+            when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+            when(repository.save(entity)).thenReturn(Uni.createFrom().item(entity));
+
+            var outcome = service.applyReservationResult(event).await().indefinitely();
+
+            assertEquals(EstimateReservationResultPort.Outcome.APPLIED, outcome);
+            assertEquals(WorkOrderStatus.IN_PROGRESS, entity.getStatus());
+            assertEquals("Falha no reparo", entity.getManualReviewReason());
+            assertNull(entity.getCancelledAt());
+            verify(repository).save(entity);
+        }
+
+        @Test
         void confirmedRejectionReleaseClosesOrderWithPublicReason() {
             entity.setStatus(WorkOrderStatus.WAITING_APPROVAL);
             UUID estimateId = UUID.randomUUID();
