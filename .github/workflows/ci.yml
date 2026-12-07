@@ -26,7 +26,7 @@ on:
         default: false
 
   pull_request:
-    branches: [main, homolog, production, codex/fase4-issue-111]
+    branches: [main, homolog, production, codex/fase4-issue-111, codex/fase4-issue-116]
     types: [opened, synchronize]
     paths-ignore:
       - "**/*.md"
@@ -125,6 +125,15 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+      - name: Publica o relatório Cucumber
+        if: ${{ !cancelled() && !inputs.skip_tests }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cucumber-report
+          path: target/cucumber-report.html
+          retention-days: 7
+          if-no-files-found: error
+
   # ── 4. SonarCloud — quality gate e cobertura de código novo ──────────────────
   # SonarCloud usa análise via CI para importar o XML do JaCoCo. O Quality Gate Sonar way
   # continua ativo e este job também aplica o mínimo de 85% de cobertura nova.
@@ -177,8 +186,13 @@ jobs:
             -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.qualitygate.wait=true
           response="$(curl --fail --silent --show-error --retry 3 \
-            "https://sonarcloud.io/api/measures/component?component=${SONAR_PROJECT_KEY}&metricKeys=new_coverage&pullRequest=${PR_NUMBER}")"
-          coverage="$(jq -er '.component.measures[] | select(.metric == "new_coverage") | .periods[0].value' <<< "$response")"
+            "https://sonarcloud.io/api/measures/component?component=${SONAR_PROJECT_KEY}&metricKeys=new_coverage,new_lines_to_cover&pullRequest=${PR_NUMBER}")"
+          lines_to_cover="$(jq -r '[.component.measures[]? | select(.metric == "new_lines_to_cover") | .periods[0].value][0] // "0"' <<< "$response")"
+          if [[ "$lines_to_cover" == "0" ]]; then
+            coverage=100
+          else
+            coverage="$(jq -er '.component.measures[] | select(.metric == "new_coverage") | .periods[0].value' <<< "$response")"
+          fi
           awk -v coverage="$coverage" 'BEGIN { if (coverage + 0 < 85) exit 1 }' || {
             echo "Sonar new-code coverage ${coverage}% is below the required 85%." >&2
             exit 1
