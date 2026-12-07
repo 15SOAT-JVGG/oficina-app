@@ -191,6 +191,7 @@ class WorkOrderTest {
         @DisplayName("entrega uma OS concluída e registra o histórico")
         void deliversCompletedOrder() {
             WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.COMPLETED);
+            order.setPaymentStatus(br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus.CONFIRMED);
 
             WorkOrderHistory history = order.transitionTo(
                     WorkOrderStatus.DELIVERED,
@@ -200,6 +201,15 @@ class WorkOrderTest {
             assertEquals(WorkOrderStatus.DELIVERED, order.getStatus());
             assertEquals(WorkOrderStatus.COMPLETED, history.getPreviousStatus());
             assertEquals(WorkOrderStatus.DELIVERED, history.getNewStatus());
+        }
+
+        @Test
+        @DisplayName("bloqueia a entrega enquanto o pagamento não foi confirmado")
+        void rejectsDeliveryWithoutConfirmedPayment() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.COMPLETED);
+
+            assertThrows(br.com.fiap.postech.soat16.fase1.workorder.domain.exception.PaymentNotConfirmedException.class,
+                    () -> order.transitionTo(WorkOrderStatus.DELIVERED, true, CHANGED_AT));
         }
     }
 

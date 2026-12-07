@@ -36,7 +36,9 @@ public class EstimateResultDecoder {
                 "estimate.sent-to-customer", load(factory, config, "estimate-sent-to-customer"),
                 "execution.enqueued", load(factory, config, "execution-enqueued"),
                 "execution.completed", load(factory, config, "execution-completed"),
-                "parts.released", load(factory, config, "parts-released"));
+                "parts.released", load(factory, config, "parts-released"),
+                "billing.charge-issued", load(factory, config, "billing-charge-issued"),
+                "payment.confirmed", load(factory, config, "payment-confirmed"));
     }
 
     public EstimateResultJournal.Event decode(String payload) {
@@ -112,6 +114,34 @@ public class EstimateResultDecoder {
     public boolean isExecutionCompleted(String payload) {
         try {
             return "execution.completed".equals(mapper.readTree(payload).path("type").asText());
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("JSON de evento inválido", exception);
+        }
+    }
+
+    public boolean isPaymentEvent(String payload) {
+        try {
+            return java.util.Set.of("billing.charge-issued", "payment.confirmed")
+                    .contains(mapper.readTree(payload).path("type").asText());
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("JSON de evento inválido", exception);
+        }
+    }
+
+    public br.com.fiap.postech.soat16.fase1.workorder.application.port.out.PaymentEventPort.Event decodePaymentEvent(
+            String payload) {
+        try {
+            JsonNode root = mapper.readTree(payload);
+            String type = root.path("type").asText();
+            JsonSchema schema = schemas.get(type);
+            if (schema == null || !schema.validate(root).isEmpty()) {
+                throw new IllegalArgumentException("Evento não corresponde ao contrato de pagamento");
+            }
+            JsonNode data = root.path("data");
+            return new br.com.fiap.postech.soat16.fase1.workorder.application.port.out.PaymentEventPort.Event(
+                    uuid(root, "eventId"), type, uuid(root, "workOrderId"), uuid(root, "causationId"),
+                    uuid(root, "sagaId"), uuid(root, "correlationId"), uuid(data, "estimateId"),
+                    uuid(data, "chargeId"), data.path("amount").decimalValue(), data.path("currency").asText());
         } catch (IOException exception) {
             throw new IllegalArgumentException("JSON de evento inválido", exception);
         }

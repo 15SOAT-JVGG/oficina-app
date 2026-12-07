@@ -29,6 +29,7 @@ import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.W
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.dto.response.WorkOrderResponseDto;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.openapi.WorkOrderControllerDocs;
 import br.com.fiap.postech.soat16.fase1.workorder.application.WorkOrderService;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.InvalidWorkOrderStatusTransitionException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 
 import io.smallrye.mutiny.Uni;
@@ -85,8 +86,14 @@ public class WorkOrderController implements WorkOrderControllerDocs {
     @Override
     public Uni<WorkOrderResponseDto> updateStatus(@PathParam("id") UUID id,
                                                    @RequestBody @Valid WorkOrderStatusUpdateRequestDto dto) {
-        if (dto.status() != WorkOrderStatus.RECEIVED && dto.status() != WorkOrderStatus.DIAGNOSIS) {
+        if (dto.status() == WorkOrderStatus.WAITING_APPROVAL || dto.status() == WorkOrderStatus.IN_PROGRESS) {
             return LegacyFlowUnavailable.response();
+        }
+        if (dto.status() != WorkOrderStatus.RECEIVED
+                && dto.status() != WorkOrderStatus.DIAGNOSIS
+                && dto.status() != WorkOrderStatus.DELIVERED) {
+            throw new InvalidWorkOrderStatusTransitionException(
+                    "Status " + dto.status() + " can only be changed by a domain event");
         }
         return service.updateStatus(id, WorkOrderRestMapper.toCommand(dto))
                 .map(WorkOrderRestMapper::toResponse);

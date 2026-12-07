@@ -552,6 +552,55 @@ class WorkOrderControllerIT {
                     .extract().response();
         }
 
+        @Test
+        @DisplayName("mantém COMPLETED como transição exclusiva do evento de execução")
+        void shouldKeepCompletionEventOwned() {
+            UUID workOrderId = createWorkOrder(seedCustomer(), seedVehicle());
+            seedPersistedStatus(workOrderId, WorkOrderStatus.IN_PROGRESS, false);
+
+            ApiErrorResponseDto error = extractError(given().contentType("application/json")
+                    .body("{\"status\":\"COMPLETED\"}")
+                    .when().patch(WORK_ORDERS_PATH + "/" + workOrderId + "/status")
+                    .then().statusCode(422).extract().response());
+
+            assertEquals("INVALID_STATUS_TRANSITION", error.code());
+            assertEquals(WorkOrderStatus.IN_PROGRESS, getWorkOrder(workOrderId).status());
+            assertEquals(0L, executionCompletionEventCount(workOrderId));
+        }
+
+        @Test
+        @DisplayName("deve retornar 422 ao tentar entregar sem confirmação do pagamento")
+        void shouldRejectDeliveryBeforePaymentConfirmation() {
+            UUID workOrderId = createWorkOrder(seedCustomer(), seedVehicle());
+            seedPersistedStatus(workOrderId, WorkOrderStatus.COMPLETED, true);
+
+            ApiErrorResponseDto error = extractError(given()
+                    .contentType("application/json").body("{\"status\":\"DELIVERED\"}")
+                    .when().patch(WORK_ORDERS_PATH + "/" + workOrderId + "/status")
+                    .then().statusCode(422).extract().response());
+
+            assertEquals("PAYMENT_NOT_CONFIRMED", error.code());
+            assertEquals(WorkOrderStatus.COMPLETED, getWorkOrder(workOrderId).status());
+        }
+
+        @Test
+        @DisplayName("deve entregar quando o pagamento estiver confirmado")
+        void shouldDeliverAfterPaymentConfirmation() {
+            UUID workOrderId = createWorkOrder(seedCustomer(), seedVehicle());
+            seedPersistedStatus(workOrderId, WorkOrderStatus.COMPLETED, true);
+            persistInTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                    INSERT INTO oficina_mecanica.work_order_payment_projection
+                        (work_order_id, payment_status, charge_id, charge_issued_event_id, charge_amount, charge_currency)
+                    VALUES (:id, 'CONFIRMED', :chargeId, :issuedEventId, 125.50, 'BRL')
+                    """).setParameter("chargeId", UUID.randomUUID())
+                    .setParameter("issuedEventId", UUID.randomUUID()).setParameter("id", workOrderId)
+                    .executeUpdate()));
+
+            updateStatus(workOrderId, WorkOrderStatus.DELIVERED);
+
+            assertEquals(WorkOrderStatus.DELIVERED, getWorkOrder(workOrderId).status());
+        }
+
 
 
 
@@ -728,6 +777,31 @@ class WorkOrderControllerIT {
             assertFalse(queue.contains(completed));
         }
 
+        @Test
+        @DisplayName("inclui concluídas aguardando cobrança e mantém canceladas fora da fila")
+        void includesCompletedAwaitingPaymentButNotCancelled() {
+            UUID awaitingPayment = createWorkOrder(seedCustomer(), seedVehicle());
+            UUID cancelled = createWorkOrder(seedCustomer(), seedVehicle());
+            seedPersistedStatus(awaitingPayment, WorkOrderStatus.COMPLETED, true);
+            seedPersistedStatus(cancelled, WorkOrderStatus.COMPLETED, true);
+            persistInTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                    UPDATE oficina_mecanica.work_order SET final_value = 125.50 WHERE work_order_id = :id
+                    """).setParameter("id", awaitingPayment).executeUpdate()));
+            persistInTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                    INSERT INTO oficina_mecanica.work_order_payment_projection (work_order_id, payment_status)
+                    VALUES (:id, 'PENDING')
+                    """).setParameter("id", awaitingPayment).executeUpdate()));
+            persistInTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                    UPDATE oficina_mecanica.work_order SET cancelled_at = opened_at, cancellation_reason = 'recusa'
+                    WHERE work_order_id = :id
+                    """).setParameter("id", cancelled).executeUpdate()));
+
+            List<UUID> queue = operationalQueueIds();
+
+            assertTrue(queue.contains(awaitingPayment));
+            assertFalse(queue.contains(cancelled));
+        }
+
         // A OS aberta por último é retroagida para que a ordem de criação e a ordem esperada fiquem
         // invertidas — sem isso o teste passaria mesmo se a fila devolvesse na ordem de inserção.
         @Test
@@ -802,5 +876,12 @@ class WorkOrderControllerIT {
                 WHERE work_order_id = :id
                 """).setParameter("status", status.name()).setParameter("closed", closed)
                 .setParameter("id", order).executeUpdate()));
+    }
+
+    private long executionCompletionEventCount(UUID workOrderId) {
+        return persistInTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                SELECT count(*) FROM oficina_mecanica.work_order_outbox
+                WHERE work_order_id = :id AND event_type = 'execution.completed'
+                """, Long.class).setParameter("id", workOrderId).getSingleResult()));
     }
 }

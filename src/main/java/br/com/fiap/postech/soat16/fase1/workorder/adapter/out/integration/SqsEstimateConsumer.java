@@ -72,6 +72,8 @@ public class SqsEstimateConsumer {
                     if (decoder.isExecutionCompleted(message.body())) {
                         handled = workOrderService.applyExecutionCompleted(
                                 decoder.decodeExecutionCompleted(message.body()));
+                    } else if (decoder.isPaymentEvent(message.body())) {
+                        handled = workOrderService.applyPaymentEvent(decoder.decodePaymentEvent(message.body()));
                     } else if (decoder.isReservationResult(message.body())) {
                         handled = workOrderService.applyReservationResult(decoder.decodeReservationResult(message.body()));
                     } else {

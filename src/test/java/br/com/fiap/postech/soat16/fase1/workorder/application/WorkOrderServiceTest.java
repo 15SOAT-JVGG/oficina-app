@@ -38,6 +38,7 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.mapper.WorkOrderMa
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateProgressPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateSubmissionPort;
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.PaymentEventPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderEventJournalPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderNotificationPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderParticipantLookupPort;
@@ -78,6 +79,9 @@ class WorkOrderServiceTest {
     private EstimateReservationResultPort reservationResults;
 
     @Mock
+    private PaymentEventPort paymentEvents;
+
+    @Mock
     private WorkOrderParticipantLookupPort participants;
 
     @Mock
@@ -102,7 +106,8 @@ class WorkOrderServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new WorkOrderService(repository, eventJournal, estimateProgress, estimateSubmission, reservationResults, participants,
+        service = new WorkOrderService(repository, eventJournal, estimateProgress, estimateSubmission, reservationResults,
+                paymentEvents, participants,
                 mapper, notificationService, trackingTokenSignature);
 
         lenient().when(estimateProgress.findProgress(any())).thenReturn(Uni.createFrom().nullItem());
@@ -626,6 +631,7 @@ class WorkOrderServiceTest {
         @DisplayName("should allow DELIVERED from COMPLETED")
         void shouldAllowDeliveredFromCompleted() {
             entity.setStatus(WorkOrderStatus.COMPLETED);
+            entity.setPaymentStatus(br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus.CONFIRMED);
             ChangeWorkOrderStatusCommand request = new ChangeWorkOrderStatusCommand(WorkOrderStatus.DELIVERED);
 
             when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));

@@ -11,7 +11,9 @@ import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.Vehicle;
 import br.com.fiap.postech.soat16.fase1.worker.domain.model.Worker;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.EstimateNotApprovedException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.InvalidWorkOrderStatusTransitionException;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.PaymentNotConfirmedException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.WorkOrderLockedException;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderPriority;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 
@@ -61,6 +63,14 @@ public class WorkOrder extends AuditableEntity {
 
     private BigDecimal finalValue;
 
+    private PaymentStatus paymentStatus;
+
+    private UUID chargeId;
+
+    private BigDecimal chargeAmount;
+
+    private String chargeCurrency;
+
     public static WorkOrder open(Customer customer, Vehicle vehicle, Worker assignedWorker,
             String description, WorkOrderPriority priority, LocalDateTime openedAt) {
         var workOrder = new WorkOrder();
@@ -88,6 +98,7 @@ public class WorkOrder extends AuditableEntity {
         ensureApprovedEstimateWhenRequired(WorkOrderStatus.IN_PROGRESS, hasApprovedEstimate);
         finalValue = requestedFinalValue != null ? requestedFinalValue : estimatedValue;
         closedAt = changedAt;
+        paymentStatus = PaymentStatus.PENDING;
         return applyStatus(WorkOrderStatus.COMPLETED, changedAt);
     }
 
@@ -148,6 +159,9 @@ public class WorkOrder extends AuditableEntity {
         if (target == WorkOrderStatus.DELIVERED) {
             if (status != WorkOrderStatus.COMPLETED) {
                 throw new InvalidWorkOrderStatusTransitionException(status, target);
+            }
+            if (paymentStatus != PaymentStatus.CONFIRMED) {
+                throw new PaymentNotConfirmedException();
             }
             return;
         }

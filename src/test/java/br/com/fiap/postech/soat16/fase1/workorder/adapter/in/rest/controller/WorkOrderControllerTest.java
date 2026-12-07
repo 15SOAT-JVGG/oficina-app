@@ -34,6 +34,7 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.WorkOrderService;
 import br.com.fiap.postech.soat16.fase1.workorder.application.result.OpenWorkOrderResult;
 import br.com.fiap.postech.soat16.fase1.workorder.application.result.WorkOrderMetricsResult;
 import br.com.fiap.postech.soat16.fase1.workorder.application.result.WorkOrderResult;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.InvalidWorkOrderStatusTransitionException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.WorkOrderLockedException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.WorkOrderNotFoundException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderPriority;
@@ -191,6 +192,26 @@ class WorkOrderControllerTest {
 
             assertThrows(WorkOrderLockedException.class,
                     () -> controller.updateStatus(FIXED_UUID, dto).await().indefinitely());
+        }
+
+        @Test
+        @DisplayName("allows delivery to reach the domain transition")
+        void shouldAllowDeliveryTransition() {
+            WorkOrderStatusUpdateRequestDto dto = new WorkOrderStatusUpdateRequestDto(WorkOrderStatus.DELIVERED);
+            var command = WorkOrderRestMapper.toCommand(dto);
+            when(service.updateStatus(FIXED_UUID, command)).thenReturn(Uni.createFrom().item(response));
+
+            assertNotNull(controller.updateStatus(FIXED_UUID, dto).await().indefinitely());
+            verify(service).updateStatus(FIXED_UUID, command);
+        }
+
+        @Test
+        @DisplayName("keeps completion event-owned")
+        void shouldRejectManualCompletion() {
+            WorkOrderStatusUpdateRequestDto dto = new WorkOrderStatusUpdateRequestDto(WorkOrderStatus.COMPLETED);
+
+            assertThrows(InvalidWorkOrderStatusTransitionException.class,
+                    () -> controller.updateStatus(FIXED_UUID, dto));
         }
     }
 

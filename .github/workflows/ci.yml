@@ -112,7 +112,7 @@ jobs:
           if [[ "$SKIP_TESTS" == "true" ]]; then
             ./mvnw --batch-mode verify -DskipTests
           else
-            ./mvnw --batch-mode verify
+            ./mvnw --batch-mode verify -Pitest
           fi
 
       # O relatório é o que permite conferir a cobertura de um PR sem rodar nada local.
@@ -171,7 +171,7 @@ jobs:
           SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          ./mvnw --batch-mode verify sonar:sonar \
+          ./mvnw --batch-mode verify sonar:sonar -Pitest \
             -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
             -Dsonar.organization="$SONAR_ORGANIZATION" \
             -Dsonar.token="$SONAR_TOKEN" \
