@@ -112,7 +112,7 @@ jobs:
           if [[ "$SKIP_TESTS" == "true" ]]; then
             ./mvnw --batch-mode verify -DskipTests
           else
-            ./mvnw --batch-mode verify
+            ./mvnw --batch-mode verify -Pitest
           fi
 
       # O relatório é o que permite conferir a cobertura de um PR sem rodar nada local.
