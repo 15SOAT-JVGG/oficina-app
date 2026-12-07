@@ -19,17 +19,10 @@ name: Workflow CI
 
 on:
   workflow_dispatch:
-    inputs:
-      skip_tests:
-        description: "Skip unit tests during build"
-        type: boolean
-        default: false
 
   pull_request:
     branches: [main, homolog, production, codex/fase4-issue-111, codex/fase4-issue-116]
-    types: [opened, synchronize]
-    paths-ignore:
-      - "**/*.md"
+    types: [opened, synchronize, reopened]
 
 permissions:
   contents: read
@@ -102,22 +95,12 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      # A escolha entra por variável de ambiente, e não interpolada no comando: expressão
-      # do GitHub dentro de `run` é injeção de shell, porque o valor é colado no script
-      # antes de o shell existir.
       - name: Build, testes e gates de qualidade
-        env:
-          SKIP_TESTS: ${{ inputs.skip_tests }}
-        run: |
-          if [[ "$SKIP_TESTS" == "true" ]]; then
-            ./mvnw --batch-mode verify -DskipTests
-          else
-            ./mvnw --batch-mode verify -Pitest
-          fi
+        run: ./mvnw --batch-mode verify -Pitest
 
       # O relatório é o que permite conferir a cobertura de um PR sem rodar nada local.
       - name: Publica o relatório de cobertura
-        if: ${{ !cancelled() && !inputs.skip_tests }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
@@ -126,7 +109,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Publica o relatório Cucumber
-        if: ${{ !cancelled() && !inputs.skip_tests }}
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: cucumber-report
