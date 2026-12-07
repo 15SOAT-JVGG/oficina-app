@@ -184,6 +184,29 @@ class EstimateResultJournalTest {
     }
 
     @Test
+    void rejectsOutOfOrderExecutionFailureWhenProjectionAlreadyExists() {
+        Mutiny.Session session = mock(Mutiny.Session.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query inbox = mock(Mutiny.Query.class);
+        @SuppressWarnings("unchecked")
+        Mutiny.Query projection = mock(Mutiny.Query.class);
+        when(session.createNativeQuery(anyString())).thenReturn(inbox, projection);
+        when(inbox.setParameter(anyString(), any())).thenReturn(inbox);
+        when(inbox.executeUpdate()).thenReturn(Uni.createFrom().item(1));
+        when(projection.setParameter(anyString(), any())).thenReturn(projection);
+        when(projection.executeUpdate()).thenReturn(Uni.createFrom().item(0));
+        UUID estimateId = UUID.randomUUID();
+        var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "execution.failed", UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId, null,
+                "EXECUTION_FAILED", "Falha na execução");
+
+        try (MockedStatic<Panache> panache = mockStatic(Panache.class)) {
+            configureAnyTransaction(panache, session);
+            assertThrows(IllegalStateException.class, () -> journal.record(event).await().indefinitely());
+        }
+    }
+
+    @Test
     void recordsExecutionCompletionAndHandlesDuplicateAndRepeatedCompletion() {
         assertEquals(EstimateReservationResultPort.Outcome.APPLIED, recordCompletion(1, 1));
         assertEquals(EstimateReservationResultPort.Outcome.DUPLICATE, recordCompletion(0, 0));

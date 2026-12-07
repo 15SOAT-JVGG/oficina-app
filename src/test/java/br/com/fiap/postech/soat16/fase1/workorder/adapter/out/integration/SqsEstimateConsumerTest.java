@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import br.com.fiap.postech.soat16.fase1.workorder.application.WorkOrderService;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort;
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.PaymentEventPort;
 
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
@@ -79,7 +80,7 @@ class SqsEstimateConsumerTest {
         consumer.client = client;
         when(client.receiveMessage(any(ReceiveMessageRequest.class))).thenReturn(CompletableFuture.completedFuture(
                 ReceiveMessageResponse.builder().messages(Message.builder().body("bad").receiptHandle("receipt")
-                        .attributes(java.util.Map.of(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT, "2")).build()).build()));
+                        .attributes(java.util.Map.of(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT, "5")).build()).build()));
         when(decoder.decode("bad")).thenThrow(new IllegalArgumentException("invalid"));
         when(client.changeMessageVisibility(any(ChangeMessageVisibilityRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ChangeMessageVisibilityResponse.builder().build()));
@@ -91,7 +92,7 @@ class SqsEstimateConsumerTest {
             verify(client, never()).deleteMessage(any(DeleteMessageRequest.class));
             var retry = org.mockito.ArgumentCaptor.forClass(ChangeMessageVisibilityRequest.class);
             verify(client).changeMessageVisibility(retry.capture());
-            org.junit.jupiter.api.Assertions.assertEquals(4, retry.getValue().visibilityTimeout());
+            org.junit.jupiter.api.Assertions.assertEquals(32, retry.getValue().visibilityTimeout());
         } finally {
             vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
         }
@@ -187,6 +188,78 @@ class SqsEstimateConsumerTest {
                     finished::completeExceptionally));
             finished.get(5, TimeUnit.SECONDS);
             verify(workOrders).applyExecutionCompleted(event);
+            verifyNoInteractions(journal);
+            verify(client).deleteMessage(any(DeleteMessageRequest.class));
+        } finally {
+            vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            consumer.close();
+        }
+    }
+
+    @Test
+    void routesExecutionFailureToWorkOrderServiceBeforeDeletingMessage() throws Exception {
+        var decoder = mock(EstimateResultDecoder.class);
+        var journal = mock(EstimateResultJournal.class);
+        var workOrders = mock(WorkOrderService.class);
+        var client = mock(SqsAsyncClient.class);
+        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders);
+        consumer.queueUrl = Optional.of("http://localhost/queue");
+        consumer.client = client;
+        UUID estimateId = UUID.randomUUID();
+        var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "execution.failed", UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId, null, "EXECUTION_FAILED", "Falha");
+        when(client.receiveMessage(any(ReceiveMessageRequest.class))).thenReturn(CompletableFuture.completedFuture(
+                ReceiveMessageResponse.builder().messages(Message.builder().body("failure").receiptHandle("receipt").build())
+                        .build()));
+        when(decoder.isExecutionFailed("failure")).thenReturn(true);
+        when(decoder.decodeReservationResult("failure")).thenReturn(event);
+        when(workOrders.applyReservationResult(event))
+                .thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+        when(client.deleteMessage(any(DeleteMessageRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(DeleteMessageResponse.builder().build()));
+        Vertx vertx = Vertx.vertx();
+        try {
+            var finished = new CompletableFuture<Void>();
+            vertx.runOnContext(ignored -> consumer.receive().subscribe().with(finished::complete,
+                    finished::completeExceptionally));
+            finished.get(5, TimeUnit.SECONDS);
+            verify(workOrders).applyReservationResult(event);
+            verifyNoInteractions(journal);
+            verify(client).deleteMessage(any(DeleteMessageRequest.class));
+        } finally {
+            vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            consumer.close();
+        }
+    }
+
+    @Test
+    void routesPaymentEventToWorkOrderServiceBeforeDeletingMessage() throws Exception {
+        var decoder = mock(EstimateResultDecoder.class);
+        var journal = mock(EstimateResultJournal.class);
+        var workOrders = mock(WorkOrderService.class);
+        var client = mock(SqsAsyncClient.class);
+        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders);
+        consumer.queueUrl = Optional.of("http://localhost/queue");
+        consumer.client = client;
+        var event = new PaymentEventPort.Event(
+                UUID.randomUUID(), "payment.confirmed", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), java.math.BigDecimal.TEN, "BRL");
+        when(client.receiveMessage(any(ReceiveMessageRequest.class))).thenReturn(CompletableFuture.completedFuture(
+                ReceiveMessageResponse.builder().messages(Message.builder().body("payment").receiptHandle("receipt").build())
+                        .build()));
+        when(decoder.isPaymentEvent("payment")).thenReturn(true);
+        when(decoder.decodePaymentEvent("payment")).thenReturn(event);
+        when(workOrders.applyPaymentEvent(event))
+                .thenReturn(Uni.createFrom().item(PaymentEventPort.Outcome.APPLIED));
+        when(client.deleteMessage(any(DeleteMessageRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(DeleteMessageResponse.builder().build()));
+        Vertx vertx = Vertx.vertx();
+        try {
+            var finished = new CompletableFuture<Void>();
+            vertx.runOnContext(ignored -> consumer.receive().subscribe().with(finished::complete,
+                    finished::completeExceptionally));
+            finished.get(5, TimeUnit.SECONDS);
+            verify(workOrders).applyPaymentEvent(event);
             verifyNoInteractions(journal);
             verify(client).deleteMessage(any(DeleteMessageRequest.class));
         } finally {

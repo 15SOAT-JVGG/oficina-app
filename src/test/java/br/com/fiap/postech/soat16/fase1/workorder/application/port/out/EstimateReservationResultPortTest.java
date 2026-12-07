@@ -40,6 +40,11 @@ class EstimateReservationResultPortTest {
         assertDoesNotThrow(() -> event("parts.released", estimateId, estimateId, null, "ESTIMATE_EXPIRED"));
     }
 
+    @Test
+    void executionFailureRequiresCodeAndReason() {
+        assertThrows(IllegalArgumentException.class, () -> event("execution.failed", estimateId, null, null, null));
+    }
+
     private EstimateReservationResultPort.Event event(String type, UUID estimate, UUID reservation,
             String code, String reason) {
         return new EstimateReservationResultPort.Event(eventId, type, workOrderId, causationId, sagaId,
