@@ -26,7 +26,7 @@ on:
         default: false
 
   pull_request:
-    branches: [main, homolog, production, codex/fase4-issue-111]
+    branches: [main, homolog, production, codex/fase4-issue-111, codex/fase4-issue-116]
     types: [opened, synchronize]
     paths-ignore:
       - "**/*.md"
