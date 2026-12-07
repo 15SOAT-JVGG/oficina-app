@@ -32,10 +32,16 @@ class LegacyWorkOrderFlowsIT {
                 .when().post(base + "/services").then().statusCode(404);
         given().auth().oauth2(admin).contentType("application/json").body("{}")
                 .when().patch(base + "/close").then().statusCode(404);
-        for (String status : List.of("WAITING_APPROVAL", "IN_PROGRESS", "COMPLETED", "DELIVERED")) {
+        for (String status : List.of("WAITING_APPROVAL", "IN_PROGRESS")) {
             given().auth().oauth2(admin).contentType("application/json").body("{\"status\":\"" + status + "\"}")
                     .when().patch(base + "/status").then().statusCode(503);
         }
+        for (String status : List.of("DELIVERED")) {
+            given().auth().oauth2(admin).contentType("application/json").body("{\"status\":\"" + status + "\"}")
+                    .when().patch(base + "/status").then().statusCode(404);
+        }
+        given().auth().oauth2(admin).contentType("application/json").body("{\"status\":\"COMPLETED\"}")
+                .when().patch(base + "/status").then().statusCode(422);
         given().auth().oauth2(admin).contentType("application/json").body("{\"status\":\"DIAGNOSIS\"}")
                 .when().patch(base + "/status").then().statusCode(404);
     }

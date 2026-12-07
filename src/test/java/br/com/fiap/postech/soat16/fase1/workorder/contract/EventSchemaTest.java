@@ -22,7 +22,7 @@ class EventSchemaTest {
     private static final List<String> EVENT_NAMES = List.of(
             "work-order-opened", "estimate-created", "estimate-creation-failed", "parts-reserved",
             "estimate-cancelled", "estimate-sent-to-customer", "execution-enqueued", "parts-released",
-            "execution-completed");
+            "execution-completed", "billing-charge-issued", "payment-confirmed");
 
     @Test
     void examplesConformAndInvalidEnvelopesAreRejected() throws Exception {

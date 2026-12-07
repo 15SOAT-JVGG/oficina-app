@@ -18,6 +18,7 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.mapper.WorkOrderMa
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateProgressPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateSubmissionPort;
+import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.PaymentEventPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderEventJournalPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderNotificationPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderParticipantLookupPort;
@@ -51,6 +52,7 @@ public class WorkOrderService {
     private final EstimateProgressPort estimateProgress;
     private final EstimateSubmissionPort estimateSubmission;
     private final EstimateReservationResultPort reservationResults;
+    private final PaymentEventPort paymentEvents;
     private final WorkOrderParticipantLookupPort participants;
     private final WorkOrderMapper mapper;
     private final WorkOrderNotificationPort notificationService;
@@ -184,6 +186,11 @@ public class WorkOrderService {
                             order.close(event.finalAmount(), true, now)))
                     .flatMap(order -> notifyProgress(order, now).replaceWith(outcome));
         });
+    }
+
+    @WithTransaction
+    public Uni<PaymentEventPort.Outcome> applyPaymentEvent(PaymentEventPort.Event event) {
+        return paymentEvents.record(event);
     }
 
     @WithSession

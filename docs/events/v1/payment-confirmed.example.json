@@ -1,0 +1,16 @@
+{
+  "eventId": "e0201b7d-c393-467d-a816-1ea6955f44dd",
+  "type": "payment.confirmed",
+  "version": 1,
+  "sagaId": "41353eb5-090b-4c3d-8cfc-a61da1c04b50",
+  "correlationId": "58ca9ce7-795a-4975-9aaa-c2cbfbf526f9",
+  "causationId": "b13290ed-0b4c-4aa1-9140-ef43f744092d",
+  "workOrderId": "31fc0fa6-b322-467d-965b-b94b6282798d",
+  "occurredAt": "2026-12-06T13:15:00Z",
+  "data": {
+    "estimateId": "ab457704-601a-48f7-ac96-8710e994adbb",
+    "chargeId": "1e0b2b52-fae5-49bb-91b5-077d82ec1c66",
+    "amount": 125.50,
+    "currency": "BRL"
+  }
+}

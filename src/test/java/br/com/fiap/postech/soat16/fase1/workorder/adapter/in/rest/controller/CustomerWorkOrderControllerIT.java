@@ -230,6 +230,37 @@ class CustomerWorkOrderControllerIT {
         }
 
         @Test
+        @DisplayName("deve expor cobrança pendente no canal do cliente")
+        void shouldExposePendingChargeOnCustomerChannel() {
+            UUID customerId = seedCustomer();
+            UUID workOrderId = openWorkOrder(customerId);
+            UUID chargeId = UUID.randomUUID();
+            persistInTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                    UPDATE oficina_mecanica.work_order SET status = 'COMPLETED',
+                        closed_at = opened_at, final_value = 125.50
+                    WHERE work_order_id = :workOrderId
+                    """).setParameter("workOrderId", workOrderId).executeUpdate()
+                    .chain(() -> session.createNativeQuery("""
+                            INSERT INTO oficina_mecanica.work_order_payment_projection
+                                (work_order_id, payment_status, charge_id, charge_issued_event_id,
+                                 charge_amount, charge_currency)
+                            VALUES (:workOrderId, 'PENDING', :chargeId, :issuedEventId, 125.50, 'BRL')
+                            """).setParameter("chargeId", chargeId).setParameter("issuedEventId", UUID.randomUUID())
+                            .setParameter("workOrderId", workOrderId).executeUpdate())));
+
+            WorkOrderResponseDto workOrder = asCustomer(customerId).when()
+                    .get(MY_WORK_ORDERS_PATH + "/" + workOrderId)
+                    .then().statusCode(200).extract().as(WorkOrderResponseDto.class);
+
+            assertEquals(WorkOrderStatus.COMPLETED, workOrder.status());
+            assertEquals(br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus.PENDING,
+                    workOrder.paymentStatus());
+            assertEquals(chargeId, workOrder.chargeId());
+            assertEquals(new java.math.BigDecimal("125.50"), workOrder.chargeAmount());
+            assertEquals("BRL", workOrder.chargeCurrency());
+        }
+
+        @Test
         @DisplayName("deve responder 404 à ordem de outro cliente, sem revelar que ela existe")
         void shouldReturn404ForWorkOrderOfAnotherCustomer() {
             UUID workOrderId = openWorkOrder(seedCustomer());

@@ -149,7 +149,11 @@ class WorkOrderRepositoryIT {
             assertTrue(page.stream().noneMatch(order -> order.getId().equals(completed.getId())));
             assertTrue(page.stream().noneMatch(order -> order.getId().equals(delivered.getId())));
             assertTrue(page.stream().noneMatch(order -> order.getId().equals(cancelled.getId())));
-            assertTrue(page.stream().allMatch(order -> WorkOrderStatus.operationalQueue().contains(order.getStatus())));
+            assertTrue(page.stream().allMatch(order -> WorkOrderStatus.operationalQueue().contains(order.getStatus())
+                    || order.getStatus() == WorkOrderStatus.COMPLETED
+                            && order.getPaymentStatus()
+                                    == br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus.PENDING
+                            && !order.wasCancelled()));
         }
 
         @Test

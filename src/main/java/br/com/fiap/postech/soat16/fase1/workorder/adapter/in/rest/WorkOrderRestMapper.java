@@ -82,7 +82,11 @@ public final class WorkOrderRestMapper {
                 result.assignedWorkerId(),
                 result.estimateProgress(),
                 result.estimateFailureReason(),
-                result.cancellationReason());
+                result.cancellationReason(),
+                result.paymentStatus(),
+                result.chargeId(),
+                result.chargeAmount(),
+                result.chargeCurrency());
     }
 
     public static WorkOrderTrackingResponseDto toResponse(WorkOrderTrackingResult result) {

@@ -10,6 +10,7 @@ import br.com.fiap.postech.soat16.fase1.workorder.adapter.out.persistence.mapper
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderPersistencePort;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrder;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrderHistory;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 
 import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
@@ -22,9 +23,12 @@ import lombok.RequiredArgsConstructor;
 public class WorkOrderRepository
         implements PanacheRepositoryBase<WorkOrderJpaEntity, UUID>, WorkOrderPersistencePort {
 
-    private static final String OPERATIONAL_QUEUE_FILTER = "status in ?1";
-
     private static final String OPERATIONAL_QUEUE_QUERY = buildOperationalQueueQuery();
+
+    private static final String OPERATIONAL_QUEUE_COUNT_QUERY = "SELECT workOrder.id FROM WorkOrder workOrder "
+            + "LEFT JOIN workOrder.paymentProjection payment WHERE (workOrder.status in ?1 OR "
+            + "(workOrder.status = " + WorkOrderStatus.class.getName() + ".COMPLETED AND "
+            + "workOrder.cancelledAt IS NULL AND payment.paymentStatus = ?2))";
 
     private static final String CUSTOMER_FILTER = "customer.id = ?1";
 
@@ -32,7 +36,8 @@ public class WorkOrderRepository
 
     @Override
     public Uni<List<WorkOrder>> findOperationalQueuePage(int page, int size) {
-        return find(OPERATIONAL_QUEUE_QUERY, WorkOrderStatus.operationalQueue()).page(page, size).list()
+        return find(OPERATIONAL_QUEUE_QUERY, WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING)
+                .page(page, size).list()
                 .map(entities -> entities.stream()
                         .map(WorkOrderPersistenceMapper::toDomain)
                         .toList());
@@ -40,7 +45,7 @@ public class WorkOrderRepository
 
     @Override
     public Uni<Long> countOperationalQueue() {
-        return count(OPERATIONAL_QUEUE_FILTER, WorkOrderStatus.operationalQueue());
+        return find(OPERATIONAL_QUEUE_COUNT_QUERY, WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING).count();
     }
 
     /**
@@ -49,13 +54,19 @@ public class WorkOrderRepository
      * ordens abertas no mesmo instante não troquem de lugar entre uma página e outra.
      */
     private static String buildOperationalQueueQuery() {
-        var query = new StringBuilder(OPERATIONAL_QUEUE_FILTER).append(" ORDER BY CASE status ");
+        var query = new StringBuilder("SELECT workOrder FROM WorkOrder workOrder LEFT JOIN ")
+                .append("workOrder.paymentProjection payment WHERE (workOrder.status in ?1 ")
+                .append("OR (workOrder.status = ").append(WorkOrderStatus.class.getName())
+                .append(".COMPLETED AND workOrder.cancelledAt IS NULL AND payment.paymentStatus = ?2)) ")
+                .append("ORDER BY CASE WHEN workOrder.status = ").append(WorkOrderStatus.class.getName())
+                .append(".COMPLETED THEN -1 ");
         List<WorkOrderStatus> queue = WorkOrderStatus.operationalQueue();
         for (int position = 0; position < queue.size(); position++) {
-            query.append("WHEN ").append(WorkOrderStatus.class.getName()).append('.').append(queue.get(position))
+            query.append("WHEN workOrder.status = ").append(WorkOrderStatus.class.getName()).append('.')
+                    .append(queue.get(position))
                     .append(" THEN ").append(position).append(' ');
         }
-        return query.append("END, openedAt ASC, id ASC").toString();
+        return query.append("END, workOrder.openedAt ASC, workOrder.id ASC").toString();
     }
 
     @Override

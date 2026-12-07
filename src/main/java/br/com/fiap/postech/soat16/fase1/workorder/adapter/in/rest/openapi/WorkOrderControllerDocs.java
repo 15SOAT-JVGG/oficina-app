@@ -42,9 +42,9 @@ public interface WorkOrderControllerDocs {
 
     @GET
     @Operation(summary = "List the operational queue",
-            description = "Returns a paginated list of the work orders still in progress. COMPLETED and DELIVERED "
-                    + "work orders are excluded. Results are grouped by IN_PROGRESS, WAITING_APPROVAL, DIAGNOSIS and "
-                    + "RECEIVED, and within each group the oldest opening date comes first.")
+            description = "Returns work orders still in service plus completed work orders awaiting payment. "
+                    + "Delivered and cancelled work orders are excluded. Results are grouped by IN_PROGRESS, "
+                    + "WAITING_APPROVAL, DIAGNOSIS, RECEIVED and payment-pending COMPLETED.")
     @APIResponse(responseCode = "200", description = "Work orders retrieved successfully",
             content = @Content(mediaType = MediaType.APPLICATION_JSON,
                     schema = @Schema(implementation = PageableResponseDto.class)))
