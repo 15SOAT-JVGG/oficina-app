@@ -52,11 +52,7 @@ class WorkOrderOpenApiContractIT {
             new Operation("get", WORK_ORDERS_PATH + "/{id}"),
             new Operation("get", METRICS_PATH),
             new Operation("patch", WORK_ORDERS_PATH + "/{id}/status"),
-            new Operation("post", WORK_ORDERS_PATH + "/{id}/estimate"),
-            new Operation("patch", WORK_ORDERS_PATH + "/{id}/estimate/{estimateId}/approve"),
-            new Operation("patch", WORK_ORDERS_PATH + "/{id}/estimate/{estimateId}/reject"),
-            new Operation("post", WORK_ORDERS_PATH + "/{id}/services"),
-            new Operation("patch", WORK_ORDERS_PATH + "/{id}/close"));
+            new Operation("post", WORK_ORDERS_PATH + "/{id}/estimate"));
 
     // O documento é o mesmo para toda a classe, mas só pode ser buscado depois que o @QuarkusTest
     // publica a porta de teste — o que acontece adiante de um @BeforeAll.
@@ -108,23 +104,20 @@ class WorkOrderOpenApiContractIT {
         }
 
         @Test
-        @DisplayName("devem documentar o 422 do estoque insuficiente ao aguardar a decisão do cliente")
+        @DisplayName("devem documentar a indisponibilidade da criação de orçamento")
         void shouldDocumentTheInsufficientStockResponse() {
             assertTrue(documentedStatuses(new Operation("patch", WORK_ORDERS_PATH + "/{id}/status"))
                     .contains("422"));
             assertTrue(documentedStatuses(new Operation("post", WORK_ORDERS_PATH + "/{id}/estimate"))
-                    .contains("422"));
+                    .contains("202"));
         }
 
-        // A recusa devolve ao estoque as peças reservadas na entrada em WAITING_APPROVAL; o contrato
-        // já afirmou o contrário, e é essa afirmação que não pode voltar.
         @Test
-        @DisplayName("não devem afirmar que a recusa do orçamento não mexe no estoque")
-        void shouldNotClaimRejectionLeavesStockUntouched() {
-            String reject = description(new Operation("patch",
-                    WORK_ORDERS_PATH + "/{id}/estimate/{estimateId}/reject"));
-
-            assertFalse(reject.contains("No stock is reserved on rejection"));
+        @DisplayName("não devem publicar operações de decisão que pertencem ao Billing")
+        void shouldNotPublishDecisionOperations() {
+            Map<String, Object> paths = publishedContract().getMap("paths");
+            assertFalse(paths.containsKey(WORK_ORDERS_PATH + "/{id}/estimate/{estimateId}/approve"));
+            assertFalse(paths.containsKey(WORK_ORDERS_PATH + "/{id}/estimate/{estimateId}/reject"));
         }
     }
 
@@ -138,15 +131,6 @@ class WorkOrderOpenApiContractIT {
             List<String> statuses = documentedStatuses(new Operation("get", PUBLIC_PATH + "/tracking/{token}"));
 
             assertTrue(statuses.containsAll(List.of("200", "400", "404", "410")));
-        }
-
-        @Test
-        @DisplayName("deve documentar os erros do link de decisão")
-        void shouldDocumentDecisionLinkFailures() {
-            List<String> statuses =
-                    documentedStatuses(new Operation("post", PUBLIC_PATH + "/estimate-decisions/{token}"));
-
-            assertTrue(statuses.containsAll(List.of("200", "400", "404", "409", "410", "422")));
         }
 
         @Test

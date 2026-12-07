@@ -10,6 +10,7 @@ import br.com.fiap.postech.soat16.fase1.workorder.adapter.out.persistence.mapper
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrderPersistencePort;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrder;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrderHistory;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 
 import io.quarkus.hibernate.reactive.panache.PanacheRepositoryBase;
@@ -22,17 +23,14 @@ import lombok.RequiredArgsConstructor;
 public class WorkOrderRepository
         implements PanacheRepositoryBase<WorkOrderJpaEntity, UUID>, WorkOrderPersistencePort {
 
-    private static final String OPERATIONAL_QUEUE_FILTER = "status in ?1";
-
-    private static final String OPERATIONAL_QUEUE_QUERY = buildOperationalQueueQuery();
-
     private static final String CUSTOMER_FILTER = "customer.id = ?1";
 
     private final WorkOrderHistoryRepository historyRepository;
 
     @Override
     public Uni<List<WorkOrder>> findOperationalQueuePage(int page, int size) {
-        return find(OPERATIONAL_QUEUE_QUERY, WorkOrderStatus.operationalQueue()).page(page, size).list()
+        return find(OperationalQueueQuery.pageQuery(), WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING)
+                .page(page, size).list()
                 .map(entities -> entities.stream()
                         .map(WorkOrderPersistenceMapper::toDomain)
                         .toList());
@@ -40,22 +38,7 @@ public class WorkOrderRepository
 
     @Override
     public Uni<Long> countOperationalQueue() {
-        return count(OPERATIONAL_QUEUE_FILTER, WorkOrderStatus.operationalQueue());
-    }
-
-    /**
-     * Traduz a fila operacional do domínio para HQL: o CASE reproduz a ordem dos status e o
-     * desempate leva a ordem aberta há mais tempo para o topo. O id fecha a ordenação para que
-     * ordens abertas no mesmo instante não troquem de lugar entre uma página e outra.
-     */
-    private static String buildOperationalQueueQuery() {
-        var query = new StringBuilder(OPERATIONAL_QUEUE_FILTER).append(" ORDER BY CASE status ");
-        List<WorkOrderStatus> queue = WorkOrderStatus.operationalQueue();
-        for (int position = 0; position < queue.size(); position++) {
-            query.append("WHEN ").append(WorkOrderStatus.class.getName()).append('.').append(queue.get(position))
-                    .append(" THEN ").append(position).append(' ');
-        }
-        return query.append("END, openedAt ASC, id ASC").toString();
+        return find(OperationalQueueQuery.countQuery(), WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING).count();
     }
 
     @Override

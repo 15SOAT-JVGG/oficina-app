@@ -1,0 +1,40 @@
+name: Work Order Lifecycle BDD
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: work-order-bdd-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  work-order-bdd:
+    name: Work Order Lifecycle BDD
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instala o Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Executa a suíte Cucumber com PostgreSQL e LocalStack
+        run: ./mvnw --batch-mode -Pitest -Dtest=WorkOrderLifecycleCucumberIT test
+
+      - name: Publica o relatório Cucumber
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: work-order-bdd-report
+          path: target/cucumber-report.html
+          retention-days: 7
+          if-no-files-found: warn

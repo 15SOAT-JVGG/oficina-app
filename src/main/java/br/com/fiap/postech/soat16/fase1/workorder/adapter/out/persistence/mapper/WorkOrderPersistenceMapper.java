@@ -7,6 +7,7 @@ import br.com.fiap.postech.soat16.fase1.shared.adapter.out.persistence.AuditPers
 import br.com.fiap.postech.soat16.fase1.vehicle.adapter.out.persistence.mapper.VehiclePersistenceMapper;
 import br.com.fiap.postech.soat16.fase1.worker.adapter.out.persistence.mapper.WorkerPersistenceMapper;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.out.persistence.entity.WorkOrderJpaEntity;
+import br.com.fiap.postech.soat16.fase1.workorder.adapter.out.persistence.entity.WorkOrderPaymentProjectionJpaEntity;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrder;
 
 public final class WorkOrderPersistenceMapper {
@@ -29,8 +30,17 @@ public final class WorkOrderPersistenceMapper {
         workOrder.setOpenedAt(entity.getOpenedAt());
         workOrder.setClosedAt(entity.getClosedAt());
         workOrder.setCancelledAt(entity.getCancelledAt());
+        workOrder.setCancellationReason(entity.getCancellationReason());
         workOrder.setEstimatedValue(entity.getEstimatedValue());
         workOrder.setFinalValue(entity.getFinalValue());
+        workOrder.setManualReviewReason(entity.getManualReviewReason());
+        workOrder.setManualReviewAt(entity.getManualReviewAt());
+        if (entity.getPaymentProjection() != null) {
+            workOrder.setPaymentStatus(entity.getPaymentProjection().getPaymentStatus());
+            workOrder.setChargeId(entity.getPaymentProjection().getChargeId());
+            workOrder.setChargeAmount(entity.getPaymentProjection().getChargeAmount());
+            workOrder.setChargeCurrency(entity.getPaymentProjection().getChargeCurrency());
+        }
         AuditPersistenceMapper.copyToDomain(entity, workOrder);
         return workOrder;
     }
@@ -72,8 +82,23 @@ public final class WorkOrderPersistenceMapper {
         target.setOpenedAt(source.getOpenedAt());
         target.setClosedAt(source.getClosedAt());
         target.setCancelledAt(source.getCancelledAt());
+        target.setCancellationReason(source.getCancellationReason());
         target.setEstimatedValue(source.getEstimatedValue());
         target.setFinalValue(source.getFinalValue());
+        target.setManualReviewReason(source.getManualReviewReason());
+        target.setManualReviewAt(source.getManualReviewAt());
+        if (source.getPaymentStatus() != null) {
+            WorkOrderPaymentProjectionJpaEntity payment = target.getPaymentProjection();
+            if (payment == null) {
+                payment = new WorkOrderPaymentProjectionJpaEntity();
+            }
+            payment.setWorkOrderId(source.getId());
+            payment.setPaymentStatus(source.getPaymentStatus());
+            payment.setChargeId(source.getChargeId());
+            payment.setChargeAmount(source.getChargeAmount());
+            payment.setChargeCurrency(source.getChargeCurrency());
+            target.setPaymentProjection(payment);
+        }
     }
 
     public static void copyGeneratedState(WorkOrderJpaEntity source, WorkOrder target) {

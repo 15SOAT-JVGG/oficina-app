@@ -25,8 +25,11 @@ public class WorkOrderMapper {
                 entity.getCancelledAt(),
                 entity.getEstimatedValue(),
                 entity.getFinalValue(),
-                entity.getAssignedWorker() != null ? entity.getAssignedWorker().getId() : null
-        );
+                entity.getAssignedWorker() != null ? entity.getAssignedWorker().getId() : null,
+                null, null, entity.getCancellationReason(), entity.getPaymentStatus(), entity.getChargeId(),
+                entity.getChargeAmount(), entity.getChargeCurrency(), entity.getManualReviewReason(),
+                entity.getManualReviewAt()
+        ).withCancellationReason(entity.getCancellationReason());
     }
 
     public WorkOrderTrackingResult toTrackingResult(WorkOrder entity) {
@@ -38,7 +41,8 @@ public class WorkOrderMapper {
                 entity.getStatus(),
                 entity.getOpenedAt(),
                 entity.getClosedAt(),
-                entity.getCancelledAt()
+                entity.getCancelledAt(),
+                entity.getCancellationReason()
         );
     }
 

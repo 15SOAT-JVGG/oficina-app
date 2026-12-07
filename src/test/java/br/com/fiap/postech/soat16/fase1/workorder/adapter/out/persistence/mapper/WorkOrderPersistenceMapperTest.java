@@ -17,7 +17,9 @@ import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.enums.VehicleType;
 import br.com.fiap.postech.soat16.fase1.worker.domain.model.Worker;
 import br.com.fiap.postech.soat16.fase1.worker.domain.model.enums.WorkerProfile;
 import br.com.fiap.postech.soat16.fase1.workorder.adapter.out.persistence.entity.WorkOrderJpaEntity;
+import br.com.fiap.postech.soat16.fase1.workorder.adapter.out.persistence.entity.WorkOrderPaymentProjectionJpaEntity;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrder;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderPriority;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 
@@ -115,6 +117,51 @@ class WorkOrderPersistenceMapperTest {
                 WorkOrderPersistenceMapper.toJpaEntity(cancelled));
 
         assertEquals(cancelled.getCancelledAt(), result.getCancelledAt());
+    }
+
+    @Test
+    @DisplayName("mapeia a projeção de pagamento e a cobrança para o agregado")
+    void mapsPaymentProjectionToDomain() {
+        UUID chargeId = UUID.randomUUID();
+        WorkOrderJpaEntity entity = WorkOrderPersistenceMapper.toJpaEntity(domain());
+        WorkOrderPaymentProjectionJpaEntity payment = new WorkOrderPaymentProjectionJpaEntity();
+        payment.setWorkOrderId(WORK_ORDER_ID);
+        payment.setPaymentStatus(PaymentStatus.PENDING);
+        payment.setChargeId(chargeId);
+        payment.setChargeAmount(new BigDecimal("250.00"));
+        payment.setChargeCurrency("BRL");
+        entity.setPaymentProjection(payment);
+
+        WorkOrder result = WorkOrderPersistenceMapper.toDomain(entity);
+
+        assertEquals(PaymentStatus.PENDING, result.getPaymentStatus());
+        assertEquals(chargeId, result.getChargeId());
+        assertEquals(new BigDecimal("250.00"), result.getChargeAmount());
+        assertEquals("BRL", result.getChargeCurrency());
+    }
+
+    @Test
+    @DisplayName("cria e atualiza a projeção ao copiar o estado de pagamento")
+    void copiesPaymentStateToProjection() {
+        WorkOrder source = domain();
+        source.setPaymentStatus(PaymentStatus.PENDING);
+        source.setChargeId(UUID.randomUUID());
+        source.setChargeAmount(new BigDecimal("250.00"));
+        source.setChargeCurrency("BRL");
+        WorkOrderJpaEntity target = WorkOrderPersistenceMapper.toJpaEntity(domain());
+
+        WorkOrderPersistenceMapper.copyState(source, target);
+
+        WorkOrderPaymentProjectionJpaEntity projection = target.getPaymentProjection();
+        assertEquals(WORK_ORDER_ID, projection.getWorkOrderId());
+        assertEquals(PaymentStatus.PENDING, projection.getPaymentStatus());
+        assertEquals(source.getChargeId(), projection.getChargeId());
+        assertEquals(source.getChargeAmount(), projection.getChargeAmount());
+        assertEquals("BRL", projection.getChargeCurrency());
+
+        source.setPaymentStatus(PaymentStatus.CONFIRMED);
+        WorkOrderPersistenceMapper.copyState(source, target);
+        assertEquals(PaymentStatus.CONFIRMED, target.getPaymentProjection().getPaymentStatus());
     }
 
     @Test

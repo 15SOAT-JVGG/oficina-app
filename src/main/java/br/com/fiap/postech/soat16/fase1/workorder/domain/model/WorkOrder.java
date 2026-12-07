@@ -3,7 +3,6 @@ package br.com.fiap.postech.soat16.fase1.workorder.domain.model;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 import br.com.fiap.postech.soat16.fase1.customer.domain.model.Customer;
@@ -12,7 +11,9 @@ import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.Vehicle;
 import br.com.fiap.postech.soat16.fase1.worker.domain.model.Worker;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.EstimateNotApprovedException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.InvalidWorkOrderStatusTransitionException;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.PaymentNotConfirmedException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.WorkOrderLockedException;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderPriority;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 
@@ -56,9 +57,23 @@ public class WorkOrder extends AuditableEntity {
 
     private LocalDateTime cancelledAt;
 
+    private String cancellationReason;
+
     private BigDecimal estimatedValue;
 
     private BigDecimal finalValue;
+
+    private PaymentStatus paymentStatus;
+
+    private UUID chargeId;
+
+    private BigDecimal chargeAmount;
+
+    private String chargeCurrency;
+
+    private String manualReviewReason;
+
+    private LocalDateTime manualReviewAt;
 
     public static WorkOrder open(Customer customer, Vehicle vehicle, Worker assignedWorker,
             String description, WorkOrderPriority priority, LocalDateTime openedAt) {
@@ -87,36 +102,8 @@ public class WorkOrder extends AuditableEntity {
         ensureApprovedEstimateWhenRequired(WorkOrderStatus.IN_PROGRESS, hasApprovedEstimate);
         finalValue = requestedFinalValue != null ? requestedFinalValue : estimatedValue;
         closedAt = changedAt;
+        paymentStatus = PaymentStatus.PENDING;
         return applyStatus(WorkOrderStatus.COMPLETED, changedAt);
-    }
-
-    public Optional<WorkOrderHistory> registerEstimate(Estimate estimate, LocalDateTime changedAt) {
-        ensureMutable();
-        estimatedValue = estimate.getTotalAmount();
-        if (status == WorkOrderStatus.DIAGNOSIS) {
-            return Optional.of(applyStatus(WorkOrderStatus.WAITING_APPROVAL, changedAt));
-        }
-        return Optional.empty();
-    }
-
-    public Optional<WorkOrderHistory> registerEstimateApproval(Estimate estimate,
-            LocalDateTime changedAt) {
-        ensureMutable();
-        estimatedValue = estimate.getTotalAmount();
-        if (status == WorkOrderStatus.WAITING_APPROVAL) {
-            return Optional.of(applyStatus(WorkOrderStatus.IN_PROGRESS, changedAt));
-        }
-        return Optional.empty();
-    }
-
-    public Optional<WorkOrderHistory> registerEstimateRejection(LocalDateTime changedAt) {
-        ensureMutable();
-        if (status == WorkOrderStatus.WAITING_APPROVAL) {
-            closedAt = changedAt;
-            cancelledAt = changedAt;
-            return Optional.of(applyStatus(WorkOrderStatus.COMPLETED, changedAt));
-        }
-        return Optional.empty();
     }
 
     public boolean isOwnedBy(UUID customerId) {
@@ -127,17 +114,45 @@ public class WorkOrder extends AuditableEntity {
         return status == WorkOrderStatus.IN_PROGRESS;
     }
 
-    /**
-     * Cancelamento aqui é só um: a recusa do orçamento pelo cliente, que conclui a ordem.
-     */
+    /** Indica que a OS foi cancelada após uma decisão do orçamento. */
     public boolean wasCancelled() {
         return cancelledAt != null;
     }
 
+    /** Conclui a OS após Execution confirmar a liberação decorrente da recusa do cliente. */
+    public WorkOrderHistory cancelByCustomerRejection(LocalDateTime changedAt) {
+        return cancelAfterReservationRelease("recusa", changedAt);
+    }
+
+    /** Conclui a OS após Execution confirmar a liberação decorrente da expiração do orçamento. */
+    public WorkOrderHistory cancelByEstimateExpiration(LocalDateTime changedAt) {
+        return cancelAfterReservationRelease("expiração", changedAt);
+    }
+
+    private WorkOrderHistory cancelAfterReservationRelease(String reason, LocalDateTime changedAt) {
+        ensureMutable();
+        if (status != WorkOrderStatus.WAITING_APPROVAL) {
+            throw new InvalidWorkOrderStatusTransitionException(
+                    "Only work orders WAITING_APPROVAL can be cancelled by estimate decision");
+        }
+        closedAt = changedAt;
+        cancelledAt = changedAt;
+        cancellationReason = reason;
+        return applyStatus(WorkOrderStatus.COMPLETED, changedAt);
+    }
+
     public void ensureMutable() {
-        if (status == WorkOrderStatus.DELIVERED || wasCancelled()) {
+        if (status == WorkOrderStatus.DELIVERED || wasCancelled() || manualReviewAt != null) {
             throw new WorkOrderLockedException();
         }
+    }
+
+    public void markUnderManualReview(String reason, LocalDateTime reviewedAt) {
+        if (status != WorkOrderStatus.IN_PROGRESS || reason == null || reason.isBlank() || reviewedAt == null) {
+            throw new IllegalArgumentException("A valid in-progress execution failure is required");
+        }
+        manualReviewReason = reason.trim();
+        manualReviewAt = reviewedAt;
     }
 
     public void ensureClosable() {
@@ -156,6 +171,9 @@ public class WorkOrder extends AuditableEntity {
         if (target == WorkOrderStatus.DELIVERED) {
             if (status != WorkOrderStatus.COMPLETED) {
                 throw new InvalidWorkOrderStatusTransitionException(status, target);
+            }
+            if (paymentStatus != PaymentStatus.CONFIRMED) {
+                throw new PaymentNotConfirmedException();
             }
             return;
         }

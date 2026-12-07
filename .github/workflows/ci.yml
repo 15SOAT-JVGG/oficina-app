@@ -10,11 +10,8 @@ name: Workflow CI
 # fase chegou a ser validado. O deploy.yml já havia trilhado esse caminho para o gate de
 # qualidade; aqui o resto acompanha.
 #
-# Dois jobs da versão anterior não sobreviveram à mudança, e é uma perda consciente:
+# Um job da versão anterior não sobreviveu à mudança, e é uma perda consciente:
 #
-#   SonarQube      já vinha com `sonar_enabled: false` e aponta para um servidor de
-#                  homelab alcançável só por Tailscale — fora deste repositório, não
-#                  havia o que executar.
 #   Dependency-Check  a varredura de dependências precisa da base da NVD, e sem chave de
 #                  API nem cache entre execuções ela leva dezenas de minutos e é limitada
 #                  por taxa. O retrato mais recente está em
@@ -29,7 +26,7 @@ on:
         default: false
 
   pull_request:
-    branches: [main, homolog, production]
+    branches: [main, homolog, production, codex/fase4-issue-111, codex/fase4-issue-116]
     types: [opened, synchronize]
     paths-ignore:
       - "**/*.md"
@@ -115,7 +112,7 @@ jobs:
           if [[ "$SKIP_TESTS" == "true" ]]; then
             ./mvnw --batch-mode verify -DskipTests
           else
-            ./mvnw --batch-mode verify
+            ./mvnw --batch-mode verify -Pitest
           fi
 
       # O relatório é o que permite conferir a cobertura de um PR sem rodar nada local.
@@ -128,7 +125,81 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-  # ── 4. Manifestos do Kubernetes — sintaxe e schema, sem tocar em nuvem ───────
+      - name: Publica o relatório Cucumber
+        if: ${{ !cancelled() && !inputs.skip_tests }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cucumber-report
+          path: target/cucumber-report.html
+          retention-days: 7
+          if-no-files-found: error
+
+  # ── 4. SonarCloud — quality gate e cobertura de código novo ──────────────────
+  # SonarCloud usa análise via CI para importar o XML do JaCoCo. O Quality Gate Sonar way
+  # continua ativo e este job também aplica o mínimo de 85% de cobertura nova.
+  sonar:
+    name: SonarCloud (quality gate >=85%)
+    if: ${{ github.event_name == 'pull_request' }}
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Confere a configuração do Sonar
+        env:
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+        run: |
+          missing=""
+          [[ -z "$SONAR_PROJECT_KEY" ]] && missing="$missing SONAR_PROJECT_KEY"
+          [[ -z "$SONAR_ORGANIZATION" ]] && missing="$missing SONAR_ORGANIZATION"
+          if [[ -n "$missing" ]]; then
+            echo "::error::SonarCloud não configurado; faltam:$missing"
+            exit 1
+          fi
+
+      - name: Instala o Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # Emite um token efêmero, limitado ao projeto associado a este repositório.
+      - uses: SonarSource/sonarqube-auth-action@v1
+
+      - name: Análise e quality gate
+        env:
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          ./mvnw --batch-mode verify sonar:sonar -Pitest \
+            -Dsonar.projectKey="$SONAR_PROJECT_KEY" \
+            -Dsonar.organization="$SONAR_ORGANIZATION" \
+            -Dsonar.token="$SONAR_TOKEN" \
+            -Dsonar.qualitygate.wait=true
+          response="$(curl --fail --silent --show-error --retry 3 \
+            "https://sonarcloud.io/api/measures/component?component=${SONAR_PROJECT_KEY}&metricKeys=new_coverage,new_lines_to_cover&pullRequest=${PR_NUMBER}")"
+          lines_to_cover="$(jq -r '[.component.measures[]? | select(.metric == "new_lines_to_cover") | .periods[0].value][0] // "0"' <<< "$response")"
+          if [[ "$lines_to_cover" == "0" ]]; then
+            coverage=100
+          else
+            coverage="$(jq -er '.component.measures[] | select(.metric == "new_coverage") | .periods[0].value' <<< "$response")"
+          fi
+          awk -v coverage="$coverage" 'BEGIN { if (coverage + 0 < 85) exit 1 }' || {
+            echo "Sonar new-code coverage ${coverage}% is below the required 85%." >&2
+            exit 1
+          }
+          echo "Sonar new-code coverage: ${coverage}% (minimum: 85%)."
+
+  # ── 5. Manifestos do Kubernetes — sintaxe e schema, sem tocar em nuvem ───────
   #
   # O Terraform do cluster e do banco vive nos repositórios oficina-infra-k8s e
   # oficina-infra-db, cada um com a própria validação.
