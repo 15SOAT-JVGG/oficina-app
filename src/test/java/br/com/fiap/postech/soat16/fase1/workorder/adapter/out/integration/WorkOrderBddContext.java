@@ -25,6 +25,7 @@ public class WorkOrderBddContext {
     public UUID approvalEventId;
     public UUID executionEventId;
     public UUID completionEventId;
+    public UUID resultEventId;
     public JsonNode openingEvent;
     public ObjectNode estimateCreated;
     public boolean scenarioPrepared;

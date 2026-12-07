@@ -607,6 +607,17 @@ do Billing. Cliente, veículo e equipe continuam validados pelo OS.
 | `work-order.opened` | Billing | Criar orçamento quando houver itens | `estimate.created` ou `estimate.creation-failed` | Não aplicável nesta etapa |
 | `estimate.created` | OS | Registrar resultado na inbox e marcar projeção como criada | Nenhum | Não aplicável nesta etapa |
 | `estimate.creation-failed` | OS | Registrar resultado e motivo na projeção | Nenhum | Não aplicável nesta etapa |
+| `work-order.estimate-submission-requested` | Execution | Reservar peças do snapshot do orçamento | `parts.reserved` ou `estimate.cancelled` | Execution retenta falhas transitórias; falha persistente segue para DLQ |
+| `parts.reserved` | OS e Billing | Registrar a reserva; OS aguarda o resultado do Billing | Nenhum | Inbox por `eventId` impede aplicação duplicada |
+| `estimate.cancelled` | OS | Registrar falha de reserva sem avançar o status da OS | Nenhum | Corrigir ou revisar a reserva no serviço dono |
+| `estimate.sent-to-customer` | OS | Marcar `WAITING_APPROVAL` após reserva confirmada | Nenhum | Inbox e causa vinculada à reserva |
+| `estimate.expired` | Execution | Liberar reserva sem decisão do cliente | `parts.released` | Retentativa e DLQ pertencem ao consumidor |
+| `parts.released` | OS | Concluir cancelamento por recusa ou expiração | Nenhum | Inbox impede cancelar duas vezes |
+| `execution.enqueued` | OS | Marcar `IN_PROGRESS` após aprovação | Nenhum | Inbox e causa vinculada à decisão aprovada |
+| `execution.completed` | OS | Concluir serviço e disparar acompanhamento | Nenhum | Pagamento continua pendente até evento do Billing |
+| `execution.failed` | OS | Manter `IN_PROGRESS` e expor motivo na revisão manual | Nenhum | Não cancelar nem repetir a execução automaticamente |
+| `billing.charge-issued` | OS | Registrar cobrança pendente após conclusão | Nenhum | Confirmação depende do evento de pagamento correspondente |
+| `payment.confirmed` | OS | Registrar pagamento confirmado e permitir entrega | Nenhum | Inbox e correlação com a cobrança emitida |
 
 Os [schemas e exemplos](docs/events/v1/README.md) foram validados em conjunto localmente em
 05/12/2026 sobre os SHAs dos PRs #121 e #3; a evidência reproduzível está em
