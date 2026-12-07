@@ -23,20 +23,13 @@ import lombok.RequiredArgsConstructor;
 public class WorkOrderRepository
         implements PanacheRepositoryBase<WorkOrderJpaEntity, UUID>, WorkOrderPersistencePort {
 
-    private static final String OPERATIONAL_QUEUE_QUERY = buildOperationalQueueQuery();
-
-    private static final String OPERATIONAL_QUEUE_COUNT_QUERY = "SELECT workOrder.id FROM WorkOrder workOrder "
-            + "LEFT JOIN workOrder.paymentProjection payment WHERE (workOrder.status in ?1 OR "
-            + "(workOrder.status = " + WorkOrderStatus.class.getName() + ".COMPLETED AND "
-            + "workOrder.cancelledAt IS NULL AND payment.paymentStatus = ?2))";
-
     private static final String CUSTOMER_FILTER = "customer.id = ?1";
 
     private final WorkOrderHistoryRepository historyRepository;
 
     @Override
     public Uni<List<WorkOrder>> findOperationalQueuePage(int page, int size) {
-        return find(OPERATIONAL_QUEUE_QUERY, WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING)
+        return find(OperationalQueueQuery.pageQuery(), WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING)
                 .page(page, size).list()
                 .map(entities -> entities.stream()
                         .map(WorkOrderPersistenceMapper::toDomain)
@@ -45,28 +38,7 @@ public class WorkOrderRepository
 
     @Override
     public Uni<Long> countOperationalQueue() {
-        return find(OPERATIONAL_QUEUE_COUNT_QUERY, WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING).count();
-    }
-
-    /**
-     * Traduz a fila operacional do domínio para HQL: o CASE reproduz a ordem dos status e o
-     * desempate leva a ordem aberta há mais tempo para o topo. O id fecha a ordenação para que
-     * ordens abertas no mesmo instante não troquem de lugar entre uma página e outra.
-     */
-    private static String buildOperationalQueueQuery() {
-        var query = new StringBuilder("SELECT workOrder FROM WorkOrder workOrder LEFT JOIN ")
-                .append("workOrder.paymentProjection payment WHERE (workOrder.status in ?1 ")
-                .append("OR (workOrder.status = ").append(WorkOrderStatus.class.getName())
-                .append(".COMPLETED AND workOrder.cancelledAt IS NULL AND payment.paymentStatus = ?2)) ")
-                .append("ORDER BY CASE WHEN workOrder.status = ").append(WorkOrderStatus.class.getName())
-                .append(".COMPLETED THEN -1 ");
-        List<WorkOrderStatus> queue = WorkOrderStatus.operationalQueue();
-        for (int position = 0; position < queue.size(); position++) {
-            query.append("WHEN workOrder.status = ").append(WorkOrderStatus.class.getName()).append('.')
-                    .append(queue.get(position))
-                    .append(" THEN ").append(position).append(' ');
-        }
-        return query.append("END, workOrder.openedAt ASC, workOrder.id ASC").toString();
+        return find(OperationalQueueQuery.countQuery(), WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING).count();
     }
 
     @Override

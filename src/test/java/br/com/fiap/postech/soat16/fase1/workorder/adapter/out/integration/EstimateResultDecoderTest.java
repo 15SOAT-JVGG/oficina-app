@@ -101,8 +101,31 @@ class EstimateResultDecoderTest {
         assertNull(decoder.decodeExecutionCompleted(new ObjectMapper().writeValueAsString(estimatedAmount)).finalAmount());
         assertFalse(decoder.isExecutionCompleted(example("estimate-created")));
         assertThrows(IllegalArgumentException.class, () -> decoder.decodeExecutionCompleted("{"));
+        assertThrows(IllegalArgumentException.class, () -> decoder.isExecutionCompleted("{"));
         assertThrows(IllegalArgumentException.class,
                 () -> decoder.decodeExecutionCompleted(payload.replace("125.50", "0")));
+    }
+
+    @Test
+    void decodesPaymentEventsAndIdentifiesTheirTypes() throws Exception {
+        String chargeIssued = example("billing-charge-issued");
+        var charge = decoder.decodePaymentEvent(chargeIssued);
+        assertEquals("billing.charge-issued", charge.type());
+        assertNotNull(charge.chargeId());
+        assertEquals(0, new java.math.BigDecimal("125.50").compareTo(charge.amount()));
+        assertEquals("BRL", charge.currency());
+        assertTrue(decoder.isPaymentEvent(chargeIssued));
+
+        String confirmed = example("payment-confirmed");
+        assertEquals("payment.confirmed", decoder.decodePaymentEvent(confirmed).type());
+        assertTrue(decoder.isPaymentEvent(confirmed));
+        assertFalse(decoder.isPaymentEvent(example("estimate-created")));
+        assertThrows(IllegalArgumentException.class, () -> decoder.isPaymentEvent("{"));
+        assertThrows(IllegalArgumentException.class, () -> decoder.decodePaymentEvent("{"));
+        assertThrows(IllegalArgumentException.class,
+                () -> decoder.decodePaymentEvent(chargeIssued.replace("125.50", "0")));
+        assertThrows(IllegalArgumentException.class,
+                () -> decoder.decodePaymentEvent(chargeIssued.replace("billing.charge-issued", "payment.declined")));
     }
 
     private String example(String name) throws Exception {

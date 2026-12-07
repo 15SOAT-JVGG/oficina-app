@@ -74,6 +74,19 @@ class PaymentEventJournalIT {
         assertEquals(PaymentEventPort.Outcome.APPLIED, await(() -> journal.record(chargeIssued)));
         assertEquals(PaymentEventPort.Outcome.DUPLICATE, await(() -> journal.record(chargeIssued)));
 
+        UUID redeliveredChargeEventId = UUID.randomUUID();
+        var redeliveredCharge = new PaymentEventPort.Event(redeliveredChargeEventId, "billing.charge-issued",
+                fixture.workOrderId(), fixture.executionEventId(), fixture.sagaId(), fixture.correlationId(),
+                fixture.estimateId(), fixture.chargeId(), fixture.amount(), "BRL");
+        assertEquals(PaymentEventPort.Outcome.APPLIED, await(() -> journal.record(redeliveredCharge)));
+
+        UUID conflictingChargeEventId = UUID.randomUUID();
+        var conflictingCharge = new PaymentEventPort.Event(conflictingChargeEventId, "billing.charge-issued",
+                fixture.workOrderId(), fixture.executionEventId(), fixture.sagaId(), fixture.correlationId(),
+                fixture.estimateId(), fixture.chargeId(), new BigDecimal("999.00"), "BRL");
+        assertThrows(IllegalStateException.class, () -> await(() -> journal.record(conflictingCharge)));
+        assertEquals(0L, inboxCount(conflictingChargeEventId));
+
         UUID confirmationEventId = UUID.randomUUID();
         var outOfOrder = new PaymentEventPort.Event(confirmationEventId, "payment.confirmed", fixture.workOrderId(),
                 UUID.randomUUID(), fixture.sagaId(), fixture.correlationId(), fixture.estimateId(), fixture.chargeId(),
@@ -86,6 +99,18 @@ class PaymentEventJournalIT {
                 fixture.amount(), "BRL");
         assertEquals(PaymentEventPort.Outcome.APPLIED, await(() -> journal.record(confirmed)));
         assertEquals(PaymentEventPort.Outcome.DUPLICATE, await(() -> journal.record(confirmed)));
+
+        var redeliveredConfirmation = new PaymentEventPort.Event(UUID.randomUUID(), "payment.confirmed",
+                fixture.workOrderId(), chargeEventId, fixture.sagaId(), fixture.correlationId(), fixture.estimateId(),
+                fixture.chargeId(), fixture.amount(), "BRL");
+        assertEquals(PaymentEventPort.Outcome.APPLIED, await(() -> journal.record(redeliveredConfirmation)));
+
+        UUID conflictingConfirmationEventId = UUID.randomUUID();
+        var conflictingConfirmation = new PaymentEventPort.Event(conflictingConfirmationEventId, "payment.confirmed",
+                fixture.workOrderId(), chargeEventId, fixture.sagaId(), fixture.correlationId(), fixture.estimateId(),
+                fixture.chargeId(), fixture.amount(), "USD");
+        assertThrows(IllegalStateException.class, () -> await(() -> journal.record(conflictingConfirmation)));
+        assertEquals(0L, inboxCount(conflictingConfirmationEventId));
         assertEquals("CONFIRMED", paymentStatus(fixture.workOrderId()));
     }
 

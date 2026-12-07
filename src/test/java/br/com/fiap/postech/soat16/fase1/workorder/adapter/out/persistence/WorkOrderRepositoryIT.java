@@ -25,6 +25,7 @@ import br.com.fiap.postech.soat16.fase1.vehicle.adapter.out.persistence.VehicleR
 import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.Vehicle;
 import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.enums.VehicleType;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrder;
+import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderPriority;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 
@@ -105,6 +106,12 @@ class WorkOrderRepositoryIT {
         return inTransaction(() -> repository.save(workOrder));
     }
 
+    private WorkOrder seedAwaitingPayment() {
+        WorkOrder workOrder = seed(WorkOrderPriority.MEDIUM, WorkOrderStatus.COMPLETED, LocalDateTime.now());
+        workOrder.setPaymentStatus(PaymentStatus.PENDING);
+        return inTransaction(() -> repository.save(workOrder));
+    }
+
     @Nested
     @DisplayName("findOperationalQueuePage")
     class FindOperationalQueuePage {
@@ -143,12 +150,17 @@ class WorkOrderRepositoryIT {
             WorkOrder completed = seed(WorkOrderPriority.MEDIUM, WorkOrderStatus.COMPLETED, LocalDateTime.now());
             WorkOrder delivered = seed(WorkOrderPriority.MEDIUM, WorkOrderStatus.DELIVERED, LocalDateTime.now());
             WorkOrder cancelled = seedCancelledByRejection();
+            WorkOrder awaitingPayment = seedAwaitingPayment();
 
             List<WorkOrder> page = inTransaction(() -> repository.findOperationalQueuePage(0, 1000));
 
             assertTrue(page.stream().noneMatch(order -> order.getId().equals(completed.getId())));
             assertTrue(page.stream().noneMatch(order -> order.getId().equals(delivered.getId())));
             assertTrue(page.stream().noneMatch(order -> order.getId().equals(cancelled.getId())));
+            assertTrue(page.stream().anyMatch(order -> order.getId().equals(awaitingPayment.getId())));
+            assertEquals(PaymentStatus.PENDING, page.stream()
+                    .filter(order -> order.getId().equals(awaitingPayment.getId()))
+                    .findFirst().orElseThrow().getPaymentStatus());
             assertTrue(page.stream().allMatch(order -> WorkOrderStatus.operationalQueue().contains(order.getStatus())
                     || order.getStatus() == WorkOrderStatus.COMPLETED
                             && order.getPaymentStatus()
@@ -190,6 +202,19 @@ class WorkOrderRepositoryIT {
                     .toList();
         }
 
+        @Test
+        @DisplayName("executes the queue query through a direct repository instance")
+        void executesQueueQueryOnTheRepositoryClass() {
+            WorkOrder awaitingPayment = seedAwaitingPayment();
+            WorkOrderRepository directRepository = new WorkOrderRepository(historyRepository);
+
+            List<WorkOrder> page = inTransaction(() -> directRepository.findOperationalQueuePage(0, 1000));
+            long count = inTransaction(() -> directRepository.countOperationalQueue());
+
+            assertTrue(page.stream().anyMatch(order -> order.getId().equals(awaitingPayment.getId())));
+            assertTrue(count > 0);
+        }
+
         // A recusa do orçamento conclui a OS e carimba cancelledAt; a fila precisa ignorá-la do
         // mesmo jeito que ignora uma conclusão normal.
         private WorkOrder seedCancelledByRejection() {
@@ -221,8 +246,9 @@ class WorkOrderRepositoryIT {
             seed(WorkOrderPriority.MEDIUM, WorkOrderStatus.RECEIVED, null);
             seed(WorkOrderPriority.MEDIUM, WorkOrderStatus.COMPLETED, LocalDateTime.now());
             seed(WorkOrderPriority.MEDIUM, WorkOrderStatus.DELIVERED, LocalDateTime.now());
+            seedAwaitingPayment();
 
-            assertEquals(before + 1, inTransaction(() -> repository.countOperationalQueue()));
+            assertEquals(before + 2, inTransaction(() -> repository.countOperationalQueue()));
         }
     }
 
