@@ -21,3 +21,7 @@
 # False positive verificado: identificador público do projeto SonarCloud, sem capacidade
 # de autenticação. Fingerprint exato do commit que adicionou sonar.projectKey ao arquivo.
 47ab07d4600063ef54f30489b31c16ab9d5dc818:sonar-project.properties:generic-api-key:1
+
+# False positive histórico verificado: o token SonarCloud é injetado em runtime; o curl
+# --user não continha valor literal e foi removido na revisão seguinte.
+ab64a5af9b9f43f9fe34c473d56931b4e2218adf:.github/workflows/ci.yml:curl-auth-user:171
