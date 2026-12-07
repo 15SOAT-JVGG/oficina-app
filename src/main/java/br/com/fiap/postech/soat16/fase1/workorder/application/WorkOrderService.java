@@ -157,6 +157,10 @@ public class WorkOrderService {
                             return repository.saveWithHistory(order,
                                     order.transitionTo(WorkOrderStatus.IN_PROGRESS, true, changedAt));
                         }
+                        if ("execution.failed".equals(event.type())) {
+                            order.markUnderManualReview(event.reason(), changedAt);
+                            return repository.save(order);
+                        }
                         if ("parts.released".equals(event.type())) {
                             if (order.getStatus() != WorkOrderStatus.WAITING_APPROVAL) {
                                 return Uni.createFrom().item(order);

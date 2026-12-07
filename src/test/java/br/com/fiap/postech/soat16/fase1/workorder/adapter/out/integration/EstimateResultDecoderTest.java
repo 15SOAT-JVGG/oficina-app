@@ -78,6 +78,10 @@ class EstimateResultDecoderTest {
         assertTrue(decoder.isReservationResult(enqueued));
         assertTrue(decoder.isReservationResult(released));
         assertTrue(decoder.isReservationResult(expiredRelease));
+        String failed = example("execution-failed");
+        assertTrue(decoder.isExecutionFailed(failed));
+        assertEquals("execution.failed", decoder.decodeReservationResult(failed).type());
+        assertEquals("EXECUTION_FAILED", decoder.decodeReservationResult(failed).code());
         assertFalse(decoder.isReservationResult("{\"type\":\"estimate.expired\"}"));
         assertFalse(decoder.isReservationResult(example("estimate-created")));
         assertThrows(IllegalArgumentException.class, () -> decoder.isReservationResult("{"));

@@ -86,7 +86,9 @@ public final class WorkOrderRestMapper {
                 result.paymentStatus(),
                 result.chargeId(),
                 result.chargeAmount(),
-                result.chargeCurrency());
+                result.chargeCurrency(),
+                result.manualReviewReason(),
+                result.manualReviewAt());
     }
 
     public static WorkOrderTrackingResponseDto toResponse(WorkOrderTrackingResult result) {

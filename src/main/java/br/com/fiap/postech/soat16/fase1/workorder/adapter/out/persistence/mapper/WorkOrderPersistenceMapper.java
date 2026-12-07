@@ -33,6 +33,8 @@ public final class WorkOrderPersistenceMapper {
         workOrder.setCancellationReason(entity.getCancellationReason());
         workOrder.setEstimatedValue(entity.getEstimatedValue());
         workOrder.setFinalValue(entity.getFinalValue());
+        workOrder.setManualReviewReason(entity.getManualReviewReason());
+        workOrder.setManualReviewAt(entity.getManualReviewAt());
         if (entity.getPaymentProjection() != null) {
             workOrder.setPaymentStatus(entity.getPaymentProjection().getPaymentStatus());
             workOrder.setChargeId(entity.getPaymentProjection().getChargeId());
@@ -83,6 +85,8 @@ public final class WorkOrderPersistenceMapper {
         target.setCancellationReason(source.getCancellationReason());
         target.setEstimatedValue(source.getEstimatedValue());
         target.setFinalValue(source.getFinalValue());
+        target.setManualReviewReason(source.getManualReviewReason());
+        target.setManualReviewAt(source.getManualReviewAt());
         if (source.getPaymentStatus() != null) {
             WorkOrderPaymentProjectionJpaEntity payment = target.getPaymentProjection();
             if (payment == null) {

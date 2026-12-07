@@ -16,7 +16,7 @@ public interface EstimateReservationResultPort {
             if (eventId == null || workOrderId == null || causationId == null || sagaId == null
                     || correlationId == null || estimateId == null
                     || !java.util.Set.of("parts.reserved", "estimate.cancelled", "estimate.sent-to-customer",
-                            "execution.enqueued", "parts.released").contains(type)) {
+                            "execution.enqueued", "parts.released", "execution.failed").contains(type)) {
                 throw new IllegalArgumentException("Resultado de reserva inválido");
             }
             if (("parts.reserved".equals(type) || "execution.enqueued".equals(type)
@@ -30,6 +30,10 @@ public interface EstimateReservationResultPort {
             if ("parts.released".equals(type)
                     && !("CUSTOMER_REJECTION".equals(reason) || "ESTIMATE_EXPIRED".equals(reason))) {
                 throw new IllegalArgumentException("Liberação exige CUSTOMER_REJECTION ou ESTIMATE_EXPIRED");
+            }
+            if ("execution.failed".equals(type)
+                    && (code == null || code.isBlank() || reason == null || reason.isBlank())) {
+                throw new IllegalArgumentException("Falha da execução exige code e reason");
             }
         }
     }

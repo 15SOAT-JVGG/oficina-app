@@ -1,7 +1,6 @@
 package br.com.fiap.postech.soat16.fase1.workorder.adapter.out.integration;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -12,7 +11,6 @@ import static org.mockito.Mockito.when;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
@@ -23,9 +21,12 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateR
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
+import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityRequest;
+import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityResponse;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageRequest;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageResponse;
 import software.amazon.awssdk.services.sqs.model.Message;
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 
@@ -77,14 +78,20 @@ class SqsEstimateConsumerTest {
         consumer.queueUrl = Optional.of("http://localhost/queue");
         consumer.client = client;
         when(client.receiveMessage(any(ReceiveMessageRequest.class))).thenReturn(CompletableFuture.completedFuture(
-                ReceiveMessageResponse.builder().messages(Message.builder().body("bad").receiptHandle("receipt").build()).build()));
+                ReceiveMessageResponse.builder().messages(Message.builder().body("bad").receiptHandle("receipt")
+                        .attributes(java.util.Map.of(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT, "2")).build()).build()));
         when(decoder.decode("bad")).thenThrow(new IllegalArgumentException("invalid"));
+        when(client.changeMessageVisibility(any(ChangeMessageVisibilityRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(ChangeMessageVisibilityResponse.builder().build()));
         Vertx vertx = Vertx.vertx();
         try {
             var finished = new CompletableFuture<Void>();
             vertx.runOnContext(ignored -> consumer.receive().subscribe().with(finished::complete, finished::completeExceptionally));
-            assertThrows(ExecutionException.class, () -> finished.get(5, TimeUnit.SECONDS));
+            finished.get(5, TimeUnit.SECONDS);
             verify(client, never()).deleteMessage(any(DeleteMessageRequest.class));
+            var retry = org.mockito.ArgumentCaptor.forClass(ChangeMessageVisibilityRequest.class);
+            verify(client).changeMessageVisibility(retry.capture());
+            org.junit.jupiter.api.Assertions.assertEquals(4, retry.getValue().visibilityTimeout());
         } finally {
             vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
         }
