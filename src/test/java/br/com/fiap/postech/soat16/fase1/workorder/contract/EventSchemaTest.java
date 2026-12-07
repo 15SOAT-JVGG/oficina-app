@@ -21,7 +21,8 @@ class EventSchemaTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final List<String> EVENT_NAMES = List.of(
             "work-order-opened", "estimate-created", "estimate-creation-failed", "parts-reserved",
-            "estimate-cancelled", "estimate-sent-to-customer", "execution-enqueued", "parts-released");
+            "estimate-cancelled", "estimate-sent-to-customer", "execution-enqueued", "parts-released",
+            "execution-completed");
 
     @Test
     void examplesConformAndInvalidEnvelopesAreRejected() throws Exception {
@@ -78,5 +79,16 @@ class EventSchemaTest {
         data.putArray("services");
         data.putArray("parts");
         assertTrue(schema.validate(example).isEmpty());
+    }
+
+    @Test
+    void completionAllowsAbsentFinalAmountButRejectsNonPositiveAmount() throws Exception {
+        JsonSchema schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
+                .getSchema(MAPPER.readTree(EVENTS.resolve("execution-completed.schema.json").toFile()));
+        ObjectNode example = (ObjectNode) MAPPER.readTree(EVENTS.resolve("execution-completed.example.json").toFile());
+        ((ObjectNode) example.get("data")).remove("finalAmount");
+        assertTrue(schema.validate(example).isEmpty());
+        ((ObjectNode) example.get("data")).put("finalAmount", 0);
+        assertFalse(schema.validate(example).isEmpty());
     }
 }

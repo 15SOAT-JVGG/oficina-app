@@ -585,54 +585,6 @@ class WorkOrderControllerIT {
 
 
     @Nested
-    @DisplayName("POST /v1/work-orders/{id}/services — addService")
-    class AddService {
-
-
-
-        @Test
-        @DisplayName("deve retornar 400 quando o preço é zero")
-        void shouldReturn400WhenPriceIsZero() {
-            UUID workOrderId = createWorkOrder(seedCustomer(), seedVehicle());
-
-            given()
-                    .contentType("application/json")
-                    .body("{\"description\":\"Alinhamento\",\"price\":0}")
-            .when()
-                    .post(WORK_ORDERS_PATH + "/" + workOrderId + "/services")
-            .then()
-                    .statusCode(400);
-        }
-
-    }
-
-    @Nested
-    @DisplayName("PATCH /v1/work-orders/{id}/close — close")
-    class Close {
-
-
-
-
-
-
-
-        @Test
-        @DisplayName("deve retornar 400 quando finalValue é zero")
-        void shouldReturn400WhenFinalValueIsZero() {
-            UUID workOrderId = createWorkOrder(seedCustomer(), seedVehicle());
-
-            given()
-                    .contentType("application/json")
-                    .body("{\"finalValue\":0}")
-            .when()
-                    .patch(WORK_ORDERS_PATH + "/" + workOrderId + "/close")
-            .then()
-                    .statusCode(400);
-        }
-    }
-
-
-    @Nested
     @DisplayName("Canal público do cliente — /v1/public/work-orders")
     class PublicChannel {
 

@@ -152,4 +152,39 @@ class SqsEstimateConsumerTest {
             consumer.close();
         }
     }
+
+    @Test
+    void routesExecutionCompletionToWorkOrderServiceBeforeDeletingMessage() throws Exception {
+        var decoder = mock(EstimateResultDecoder.class);
+        var journal = mock(EstimateResultJournal.class);
+        var workOrders = mock(WorkOrderService.class);
+        var client = mock(SqsAsyncClient.class);
+        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders);
+        consumer.queueUrl = Optional.of("http://localhost/queue");
+        consumer.client = client;
+        var event = new EstimateReservationResultPort.CompletionEvent(UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null);
+        when(client.receiveMessage(any(ReceiveMessageRequest.class))).thenReturn(CompletableFuture.completedFuture(
+                ReceiveMessageResponse.builder().messages(
+                        Message.builder().body("completion").receiptHandle("receipt").build()).build()));
+        when(decoder.isExecutionCompleted("completion")).thenReturn(true);
+        when(decoder.decodeExecutionCompleted("completion")).thenReturn(event);
+        when(workOrders.applyExecutionCompleted(event))
+                .thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+        when(client.deleteMessage(any(DeleteMessageRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(DeleteMessageResponse.builder().build()));
+        Vertx vertx = Vertx.vertx();
+        try {
+            var finished = new CompletableFuture<Void>();
+            vertx.runOnContext(ignored -> consumer.receive().subscribe().with(finished::complete,
+                    finished::completeExceptionally));
+            finished.get(5, TimeUnit.SECONDS);
+            verify(workOrders).applyExecutionCompleted(event);
+            verifyNoInteractions(journal);
+            verify(client).deleteMessage(any(DeleteMessageRequest.class));
+        } finally {
+            vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            consumer.close();
+        }
+    }
 }

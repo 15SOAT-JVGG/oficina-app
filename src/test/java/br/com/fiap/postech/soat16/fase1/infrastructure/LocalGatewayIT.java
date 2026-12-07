@@ -36,6 +36,11 @@ class LocalGatewayIT {
             assertEquals("billing", get(base, "/admin/services/example").body());
             assertEquals("os", get(base, "/v1/work-orders").body());
             assertEquals("execution", get(base, "/admin/parts/example/stock").body());
+            assertEquals("execution", get(base, "/v1/execution/queue").body());
+            assertEquals("execution", send(base, "/v1/work-orders/00000000-0000-0000-0000-000000000001/services",
+                    "POST", "{}"));
+            assertEquals("execution", send(base, "/v1/work-orders/00000000-0000-0000-0000-000000000001/close",
+                    "PATCH", "{}"));
             assertEquals("os", get(base, "/admin/parts/low-stock").body());
         }
     }
@@ -49,5 +54,11 @@ class LocalGatewayIT {
     private HttpResponse<String> get(String base, String path) throws Exception {
         return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create(base + path)).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String send(String base, String path, String method, String body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create(base + path)).header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(body)).build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString()).body();
     }
 }

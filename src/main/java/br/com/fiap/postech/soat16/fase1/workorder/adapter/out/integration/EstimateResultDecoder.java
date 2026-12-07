@@ -35,6 +35,7 @@ public class EstimateResultDecoder {
                 "estimate.cancelled", load(factory, config, "estimate-cancelled"),
                 "estimate.sent-to-customer", load(factory, config, "estimate-sent-to-customer"),
                 "execution.enqueued", load(factory, config, "execution-enqueued"),
+                "execution.completed", load(factory, config, "execution-completed"),
                 "parts.released", load(factory, config, "parts-released"));
     }
 
@@ -85,6 +86,32 @@ public class EstimateResultDecoder {
                     data.has("reservationId") ? uuid(data, "reservationId") : null,
                     data.has("code") ? data.path("code").asText() : null,
                     data.has("reason") ? data.path("reason").asText() : null);
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("JSON de evento inválido", exception);
+        }
+    }
+
+    public EstimateReservationResultPort.CompletionEvent decodeExecutionCompleted(String payload) {
+        try {
+            JsonNode root = mapper.readTree(payload);
+            JsonSchema schema = schemas.get("execution.completed");
+            if (root == null || schema == null || !schema.validate(root).isEmpty()) {
+                throw new IllegalArgumentException("Evento não corresponde ao contrato execution.completed v1");
+            }
+            JsonNode data = root.path("data");
+            java.math.BigDecimal finalAmount = data.has("finalAmount")
+                    ? data.path("finalAmount").decimalValue() : null;
+            return new EstimateReservationResultPort.CompletionEvent(uuid(root, "eventId"),
+                    uuid(root, "workOrderId"), uuid(root, "causationId"), uuid(root, "sagaId"),
+                    uuid(root, "correlationId"), uuid(data, "estimateId"), finalAmount);
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("JSON de evento inválido", exception);
+        }
+    }
+
+    public boolean isExecutionCompleted(String payload) {
+        try {
+            return "execution.completed".equals(mapper.readTree(payload).path("type").asText());
         } catch (IOException exception) {
             throw new IllegalArgumentException("JSON de evento inválido", exception);
         }

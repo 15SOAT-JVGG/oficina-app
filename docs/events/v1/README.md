@@ -1,4 +1,4 @@
-# Contratos provisórios de eventos (issues #109–#112)
+# Contratos provisórios de eventos (issues #109–#113)
 
 Schemas e exemplos v1 são espelhados nos repositórios produtores e consumidores e validados por testes de contrato.
 O Billing é dono do catálogo, orçamento e decisão; Execution é dono da reserva e fila; OS mantém apenas a projeção
@@ -14,6 +14,7 @@ da ordem. Nenhum serviço consulta o banco de outro.
 | `estimate.sent-to-customer` | Billing | OS | Só após `parts.reserved`; a OS entra em `WAITING_APPROVAL`. `causationId` deve apontar ao `parts.reserved` persistido. |
 | `execution.enqueued` | Execution | OS | Após aprovação e reserva, a OS passa a `IN_PROGRESS`. |
 | `estimate.expired` | Billing | Execution | Expira o orçamento sem decisão; não altera diretamente o status da OS. |
+| `execution.completed` | Execution | OS | Conclui a OS; `data.finalAmount` opcional substitui o valor estimado e dispara o e-mail de acompanhamento. |
 | `parts.released` | Execution | OS | Confirma a liberação: `CUSTOMER_REJECTION` conclui a OS com motivo público `recusa`; `ESTIMATE_EXPIRED` conclui com motivo público `expiração`. |
 
 O envelope de todo evento tem `eventId`, `type`, `version`, `sagaId`, `correlationId`, `causationId`, `workOrderId`,
@@ -25,4 +26,4 @@ não altera a OS.
 `execution.enqueued` e `parts.released` têm `causationId` não nulo, mas a OS não consome os eventos Billing
 `estimate.approved`/`estimate.rejected` e portanto não consegue comparar esse ID remoto com sua inbox. Para esses
 resultados, a OS valida envelope, saga, correlação, OS, orçamento, reserva e estado prévio. O gateway mantém o tracking
-público no OS e encaminha somente as rotas de decisão pública/cliente/administrativa para Billing.
+público no OS e encaminha as rotas de decisão para Billing e as rotas de fila, mão de obra e encerramento para Execution.

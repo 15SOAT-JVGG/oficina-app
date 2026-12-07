@@ -170,6 +170,22 @@ public class WorkOrderService {
         });
     }
 
+    @WithTransaction
+    public Uni<EstimateReservationResultPort.Outcome> applyExecutionCompleted(
+            EstimateReservationResultPort.CompletionEvent event) {
+        return reservationResults.recordCompletion(event).flatMap(outcome -> {
+            if (outcome != EstimateReservationResultPort.Outcome.APPLIED) {
+                return Uni.createFrom().item(outcome);
+            }
+            LocalDateTime now = LocalDateTime.now(BUSINESS_ZONE);
+            return repository.findByWorkOrderId(event.workOrderId())
+                    .onItem().ifNull().failWith(WorkOrderNotFoundException::new)
+                    .flatMap(order -> repository.saveWithHistory(order,
+                            order.close(event.finalAmount(), true, now)))
+                    .flatMap(order -> notifyProgress(order, now).replaceWith(outcome));
+        });
+    }
+
     @WithSession
     public Uni<PagedResult<WorkOrderResult>> findCustomerWorkOrders(UUID customerId, int page, int size) {
         return Uni.combine().all().unis(repository.findPageByCustomerId(customerId, page, size),

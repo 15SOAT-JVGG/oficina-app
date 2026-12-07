@@ -69,7 +69,10 @@ public class SqsEstimateConsumer {
                     }
                     var message = response.messages().getFirst();
                     Uni<?> handled;
-                    if (decoder.isReservationResult(message.body())) {
+                    if (decoder.isExecutionCompleted(message.body())) {
+                        handled = workOrderService.applyExecutionCompleted(
+                                decoder.decodeExecutionCompleted(message.body()));
+                    } else if (decoder.isReservationResult(message.body())) {
                         handled = workOrderService.applyReservationResult(decoder.decodeReservationResult(message.body()));
                     } else {
                         handled = journal.record(decoder.decode(message.body()));

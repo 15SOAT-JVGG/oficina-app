@@ -52,9 +52,7 @@ class WorkOrderOpenApiContractIT {
             new Operation("get", WORK_ORDERS_PATH + "/{id}"),
             new Operation("get", METRICS_PATH),
             new Operation("patch", WORK_ORDERS_PATH + "/{id}/status"),
-            new Operation("post", WORK_ORDERS_PATH + "/{id}/estimate"),
-            new Operation("post", WORK_ORDERS_PATH + "/{id}/services"),
-            new Operation("patch", WORK_ORDERS_PATH + "/{id}/close"));
+            new Operation("post", WORK_ORDERS_PATH + "/{id}/estimate"));
 
     // O documento é o mesmo para toda a classe, mas só pode ser buscado depois que o @QuarkusTest
     // publica a porta de teste — o que acontece adiante de um @BeforeAll.

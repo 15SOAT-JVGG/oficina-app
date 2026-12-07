@@ -49,7 +49,7 @@ else
         --attribute-value '{"type":["estimate.created","estimate.creation-failed","estimate.cancelled","estimate.sent-to-customer"]}'
 fi
 awslocal sns subscribe --topic-arn "$execution_topic" --protocol sqs --notification-endpoint "$os_queue_arn" \
-    --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"parts.reserved\",\"execution.enqueued\",\"parts.released\"]}"}'
+    --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"parts.reserved\",\"execution.enqueued\",\"parts.released\",\"execution.completed\"]}"}'
 awslocal sns subscribe --topic-arn "$execution_topic" --protocol sqs --notification-endpoint "$billing_queue_arn" \
     --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"parts.reserved\",\"parts.reservation-failed\"]}"}'
 touch /tmp/oficina-execution-events-ready
