@@ -168,7 +168,7 @@ jobs:
             -Dsonar.organization="$SONAR_ORGANIZATION" \
             -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.qualitygate.wait=true
-          response="$(curl --fail --silent --show-error --retry 3 \
+          response="$(curl --fail --silent --show-error --retry 3 --user "$SONAR_TOKEN:" \
             "https://sonarcloud.io/api/measures/component?component=${SONAR_PROJECT_KEY}&metricKeys=new_coverage,new_lines_to_cover&pullRequest=${PR_NUMBER}")"
           lines_to_cover="$(jq -r '[.component.measures[]? | select(.metric == "new_lines_to_cover") | .periods[0].value][0] // "0"' <<< "$response")"
           if [[ "$lines_to_cover" == "0" ]]; then
