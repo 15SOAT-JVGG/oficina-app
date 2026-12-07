@@ -16,7 +16,7 @@
       "properties": {
         "estimateId": {"type": "string", "format": "uuid"},
         "reservationId": {"type": "string", "format": "uuid"},
-        "reason": {"const": "CUSTOMER_REJECTION"}
+        "reason": {"enum": ["CUSTOMER_REJECTION", "ESTIMATE_EXPIRED"]}
       },
       "required": ["estimateId", "reservationId", "reason"],
       "additionalProperties": false

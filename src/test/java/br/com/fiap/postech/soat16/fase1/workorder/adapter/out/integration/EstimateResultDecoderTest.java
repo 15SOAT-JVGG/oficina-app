@@ -60,6 +60,8 @@ class EstimateResultDecoderTest {
                 decoder.decodeReservationResult(example("execution-enqueued")).type());
         assertEquals("CUSTOMER_REJECTION",
                 decoder.decodeReservationResult(example("parts-released")).reason());
+        assertEquals("ESTIMATE_EXPIRED",
+                decoder.decodeReservationResult(example("parts-released-estimate-expired")).reason());
     }
 
     @Test
@@ -69,11 +71,14 @@ class EstimateResultDecoderTest {
         String sent = example("estimate-sent-to-customer");
         String enqueued = example("execution-enqueued");
         String released = example("parts-released");
+        String expiredRelease = example("parts-released-estimate-expired");
         assertTrue(decoder.isReservationResult(reserved));
         assertTrue(decoder.isReservationResult(cancelled));
         assertTrue(decoder.isReservationResult(sent));
         assertTrue(decoder.isReservationResult(enqueued));
         assertTrue(decoder.isReservationResult(released));
+        assertTrue(decoder.isReservationResult(expiredRelease));
+        assertFalse(decoder.isReservationResult("{\"type\":\"estimate.expired\"}"));
         assertFalse(decoder.isReservationResult(example("estimate-created")));
         assertThrows(IllegalArgumentException.class, () -> decoder.isReservationResult("{"));
         assertThrows(IllegalArgumentException.class, () -> decoder.decodeReservationResult("{"));

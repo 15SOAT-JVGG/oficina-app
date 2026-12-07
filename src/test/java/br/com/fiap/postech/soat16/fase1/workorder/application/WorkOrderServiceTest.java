@@ -291,6 +291,52 @@ class WorkOrderServiceTest {
         }
 
         @Test
+        void confirmedEstimateExpirationReleaseClosesOrderAndAppearsInTracking() {
+            entity.setStatus(WorkOrderStatus.WAITING_APPROVAL);
+            UUID estimateId = UUID.randomUUID();
+            var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "parts.released",
+                    WORK_ORDER_ID, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                    estimateId, null, "ESTIMATE_EXPIRED");
+            when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+            when(repository.saveWithHistory(eq(entity), any()))
+                    .thenAnswer(invocation -> Uni.createFrom().item((WorkOrder) invocation.getArgument(0)));
+            when(trackingTokenSignature.read("signed-tracking-token")).thenReturn(
+                    WorkOrderTrackingToken.issue(WORK_ORDER_ID, LocalDateTime.now()));
+            when(mapper.toTrackingResult(entity)).thenAnswer(invocation -> new WorkOrderTrackingResult(
+                    WORK_ORDER_ID, entity.getStatus(), entity.getOpenedAt(), entity.getClosedAt(),
+                    entity.getCancelledAt(), entity.getCancellationReason()));
+
+            service.applyReservationResult(event).await().indefinitely();
+            WorkOrderTrackingResult tracking = service.track("signed-tracking-token").await().indefinitely();
+
+            assertEquals(WorkOrderStatus.COMPLETED, entity.getStatus());
+            assertNotNull(entity.getCancelledAt());
+            assertEquals("expiração", entity.getCancellationReason());
+            assertEquals(WorkOrderStatus.COMPLETED, tracking.status());
+            assertEquals(entity.getCancelledAt(), tracking.cancelledAt());
+            assertEquals("expiração", tracking.cancellationReason());
+        }
+
+        @Test
+        void lateExpirationReleaseDoesNotChangeOrder() {
+            entity.setStatus(WorkOrderStatus.DIAGNOSIS);
+            UUID estimateId = UUID.randomUUID();
+            var event = new EstimateReservationResultPort.Event(UUID.randomUUID(), "parts.released",
+                    WORK_ORDER_ID, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), estimateId,
+                    estimateId, null, "ESTIMATE_EXPIRED");
+            when(reservationResults.record(event)).thenReturn(Uni.createFrom().item(EstimateReservationResultPort.Outcome.APPLIED));
+            when(repository.findByWorkOrderId(WORK_ORDER_ID)).thenReturn(Uni.createFrom().item(entity));
+
+            service.applyReservationResult(event).await().indefinitely();
+
+            assertEquals(WorkOrderStatus.DIAGNOSIS, entity.getStatus());
+            assertNull(entity.getCancelledAt());
+            assertNull(entity.getCancellationReason());
+            verify(repository, never()).saveWithHistory(any(), any());
+        }
+
+        @Test
         void cancellationKeepsOrderInDiagnosisAndStoresFailureResult() {
             entity.setStatus(WorkOrderStatus.DIAGNOSIS);
             UUID estimateId = UUID.randomUUID();

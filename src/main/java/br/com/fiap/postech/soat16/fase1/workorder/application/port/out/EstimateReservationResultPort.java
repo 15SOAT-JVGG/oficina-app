@@ -27,8 +27,9 @@ public interface EstimateReservationResultPort {
                     && (code == null || code.isBlank() || reason == null || reason.isBlank())) {
                 throw new IllegalArgumentException("Cancelamento exige code e message");
             }
-            if ("parts.released".equals(type) && !"CUSTOMER_REJECTION".equals(reason)) {
-                throw new IllegalArgumentException("Liberação exige motivo CUSTOMER_REJECTION");
+            if ("parts.released".equals(type)
+                    && !("CUSTOMER_REJECTION".equals(reason) || "ESTIMATE_EXPIRED".equals(reason))) {
+                throw new IllegalArgumentException("Liberação exige CUSTOMER_REJECTION ou ESTIMATE_EXPIRED");
             }
         }
     }
