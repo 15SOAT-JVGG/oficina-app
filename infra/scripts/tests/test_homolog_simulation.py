@@ -100,6 +100,16 @@ class SimulationTests(unittest.TestCase):
         self.assertEqual([{'finalValue': 50}, {'finalValue': 50}], close_calls)
         self.assertFalse(any(method == 'DELETE' for method, _, _ in api.calls))
 
+    def test_small_seed_skips_inventory_but_keeps_customer_fixture(self):
+        api, result = FakeAPI(), {}
+        with patch('sys.stdout', new=io.StringIO()):
+            sim.seed(api, 1, result, pause=lambda _: None)
+        self.assertEqual(1, result['orders_created'])
+        self.assertNotIn('/admin/parts', [path for _, path, _ in api.calls])
+        self.assertEqual(api.calls[0][2]['document'], api.demo_fixture['demoCpf'])
+        self.assertIn('vehicleId', api.demo_fixture)
+        self.assertNotIn('partId', api.demo_fixture)
+
     def test_failed_write_is_not_retried(self):
         api = FakeAPI()
         with patch.object(api, 'request', side_effect=sim.SafeFailure('write failed')) as request:
@@ -208,8 +218,7 @@ class SimulationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'RESULTS_DIR': directory}, clear=True), patch('sys.stdout', new=io.StringIO()):
             path = Path(directory, 'FIAP-Massa-Pronta.postman_environment.json')
             sim.write_report({'outcome': 'failed', 'hpa': []}, client)
-            self.assertFalse(path.exists())
-            sim.write_report({'outcome': 'success', 'hpa': []}, client)
+            self.assertTrue(path.exists())
             text = path.read_text()
             self.assertNotIn('CANARY', text)
             values = {item['key']: item['value'] for item in json.loads(text)['values']}
