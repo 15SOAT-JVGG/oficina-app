@@ -115,8 +115,25 @@ jobs:
       - name: Diagnose homolog availability without exposing secrets
         if: failure() && steps.target.outcome == 'failure'
         run: |
-          kubectl get nodes -o wide || true
-          kubectl get deployments,pods,services,endpoints --namespace homolog -o wide || true
+          nodegroups="$(aws eks list-nodegroups --cluster-name oficina --region "$AWS_REGION" --query 'nodegroups[]' --output text 2>/dev/null || true)"
+          for nodegroup in $nodegroups; do
+            aws eks describe-nodegroup --cluster-name oficina --nodegroup-name "$nodegroup" \
+              --region "$AWS_REGION" \
+              --query 'nodegroup.{name:nodegroupName,status:status,health:health.issues,scaling:scalingConfig,instances:instanceTypes}' \
+              --output json || true
+          done
+          kubectl get deployments,pods,services --namespace homolog -o wide || true
+          kubectl get pods --namespace homolog -o json | jq -c '.items[] | {
+            name: .metadata.name,
+            phase: .status.phase,
+            node: .spec.nodeName,
+            conditions: [.status.conditions[]? | {type, status, reason, message}],
+            containers: [.status.containerStatuses[]? | {
+              name, ready, restartCount,
+              waiting: .state.waiting.reason,
+              waitingMessage: .state.waiting.message
+            }]
+          }' || true
           kubectl get events --namespace homolog --sort-by=.lastTimestamp | tail -30 || true
       - name: Seed API records, run bounded traffic and observe HPA
         id: simulation
