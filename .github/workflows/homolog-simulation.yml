@@ -82,6 +82,8 @@ jobs:
           version: v1.34.0
       - name: Resolve and verify the homolog endpoint and cluster
         id: target
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         run: |
           set -euo pipefail
           umask 077
@@ -91,13 +93,22 @@ jobs:
           [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" && -n "$AWS_SESSION_TOKEN" ]]
           [[ -n "$APP_SEED_ADMIN_PASSWORD" ]]
           [[ "$AWS_REGION" == us-east-1 ]]
+          [[ -n "$TF_STATE_BUCKET" ]] || { echo 'Variable TF_STATE_BUCKET ausente.' >&2; exit 1; }
           account_id="$(aws sts get-caller-identity --query Account --output text)"
           [[ "$account_id" == 630266487412 ]] || { echo 'Conta AWS inesperada.' >&2; exit 1; }
-          endpoint="$(aws apigatewayv2 get-apis --query "Items[?Name=='oficina-homolog'].ApiEndpoint | [0]" --output text)"
+          state_file="$RUNNER_TEMP/k8s.tfstate"
+          aws s3 cp "s3://$TF_STATE_BUCKET/oficina-infra-k8s/terraform.tfstate" "$state_file" --only-show-errors
+          endpoint="$(jq -er '.outputs.api_gateway_urls.value.homolog' "$state_file")"
           [[ "$endpoint" =~ ^https://[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com$ ]]
           echo "GATEWAY_URL=$endpoint" >> "$GITHUB_ENV"
           aws eks update-kubeconfig --name oficina --region "$AWS_REGION" >/dev/null
           kubectl rollout status deployment/oficina-mecanica --namespace homolog --timeout=90s
+      - name: Diagnose homolog availability without exposing secrets
+        if: failure() && steps.target.outcome == 'failure'
+        run: |
+          kubectl get nodes -o wide || true
+          kubectl get deployments,pods,services,endpoints --namespace homolog -o wide || true
+          kubectl get events --namespace homolog --sort-by=.lastTimestamp | tail -30 || true
       - name: Seed API records, run bounded traffic and observe HPA
         id: simulation
         run: python3 infra/scripts/homolog-simulation.py
