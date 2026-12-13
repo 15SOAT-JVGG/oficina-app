@@ -359,10 +359,16 @@ jobs:
           }
           target_group_arn="$(aws elbv2 describe-target-groups --load-balancer-arn "$load_balancer_arn" \
             --query 'TargetGroups[0].TargetGroupArn' --output text)"
-          healthy_targets="$(aws elbv2 describe-target-health --target-group-arn "$target_group_arn" \
-            --query 'length(TargetHealthDescriptions[?TargetHealth.State==`healthy`])' --output text)"
+          healthy_targets=0
+          for attempt in $(seq 1 30); do
+            healthy_targets="$(aws elbv2 describe-target-health --target-group-arn "$target_group_arn" \
+              --query 'length(TargetHealthDescriptions[?TargetHealth.State==`healthy`])' --output text)"
+            [[ "$healthy_targets" =~ ^[1-9][0-9]*$ ]] && break
+            echo "Aguardando target saudável no NLB interno ($attempt/30)."
+            sleep 10
+          done
           [[ "$healthy_targets" =~ ^[1-9][0-9]*$ ]] || {
-            echo "O NLB interno ainda não tem target saudável." >&2
+            echo "O NLB interno permaneceu sem target saudável após 5 minutos." >&2
             exit 1
           }
           contract="$(jq -n \
@@ -470,7 +476,8 @@ jobs:
     name: OpenAPI e Swagger públicos via Gateway
     needs: [deploy, resolve_config, reconcile_gateway]
     if: >-
-      always() && needs.deploy.result == 'success' && needs.resolve_config.result == 'success'
+      always() && needs.deploy.result == 'success' && needs.resolve_config.result == 'success' &&
+      needs.reconcile_gateway.result == 'success'
     runs-on: ubuntu-latest
     env:
       APP_PUBLIC_BASE_URL: ${{ needs.resolve_config.outputs.gateway_url }}
