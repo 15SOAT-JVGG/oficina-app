@@ -44,7 +44,7 @@ locals {
 }
 
 resource "aws_sqs_queue" "events_dlq" {
-  name                        = "${local.queue_name}-dlq.fifo"
+  name                        = replace(local.queue_name, ".fifo", "-dlq.fifo")
   fifo_queue                  = true
   content_based_deduplication = false
   message_retention_seconds   = 1209600
