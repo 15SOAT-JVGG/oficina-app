@@ -164,14 +164,17 @@ def seed(api, count, result, pause=time.sleep):
     result['vehicles'] = 1
     vehicle = api.request('GET', '/v1/vehicle/by-license-plate/' + license_plate)
     vehicle_id = required_id(vehicle, 'id')
-    result['phase'] = 'CREATE_INVENTORY'
-    part = api.request('POST', '/admin/parts', {
-        'name': tag, 'description': 'Synthetic simulation inventory', 'unitPrice': 50,
-        'stockQuantity': count + 10, 'unit': 'UN', 'minimumStock': 0, 'partType': 'PART'}, expected=201)
-    part_id = required_id(part, 'id')
-    result['parts'] = 1
     api.demo_fixture = {'demoCpf': customer_document, 'customerId': customer_id,
-                        'vehicleId': vehicle_id, 'partId': part_id, 'demoName': tag}
+                        'vehicleId': vehicle_id, 'demoName': tag}
+    part_id = None
+    if count >= 3:
+        result['phase'] = 'CREATE_INVENTORY'
+        part = api.request('POST', '/admin/parts', {
+            'name': tag, 'description': 'Synthetic simulation inventory', 'unitPrice': 50,
+            'stockQuantity': count + 10, 'unit': 'UN', 'minimumStock': 0, 'partType': 'PART'}, expected=201)
+        part_id = required_id(part, 'id')
+        api.demo_fixture['partId'] = part_id
+        result['parts'] = 1
     result['orders_created'], result['final_states'] = 0, {}
     for index in range(count):
         target = index % len(STATES)
@@ -298,7 +301,7 @@ def write_report(report, api):
     report['client_p95_seconds'] = round(latencies[max(0, math.ceil(.95 * len(latencies)) - 1)], 3) if latencies else None
     target = Path(os.environ.get('RESULTS_DIR', '/tmp/fiap-simulation-public'))
     target.mkdir(parents=True, exist_ok=True)
-    if report.get('outcome') == 'success' and getattr(api, 'demo_fixture', None):
+    if getattr(api, 'demo_fixture', None):
         values = {'baseUrl': api.base, 'adminUsername': 'admin', 'adminPassword': '',
                   'adminToken': '', 'customerToken': '', 'workOrderId': '', 'estimateId': '',
                   **api.demo_fixture}
@@ -314,7 +317,7 @@ def write_report(report, api):
         writer.writeheader()
         writer.writerows(report['hpa'])
     summary = '\n'.join(['## Homolog: synthetic seed and load', '', '```json', json.dumps(report, indent=2), '```', '',
-                          'Evidence includes aggregates and a synthetic-only Postman fixture after successful seed; no credentials or tokens. Seed records remain in homolog; each execution creates a new batch.',
+                          'Evidence includes aggregates and a synthetic-only Postman fixture when its customer exists; no credentials or tokens. Seed records remain in homolog; each execution creates a new batch.',
                           'HPA behavior is observed, never forced. Seed traffic does not implement missing application business metrics.'])
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         Path(os.environ['GITHUB_STEP_SUMMARY']).write_text(summary + '\n')
