@@ -14,5 +14,6 @@ public record WorkOrderTrackingResult(
         WorkOrderStatus status,
         LocalDateTime openedAt,
         LocalDateTime closedAt,
-        LocalDateTime cancelledAt
+        LocalDateTime cancelledAt,
+        String cancellationReason
 ) { }

@@ -9,7 +9,8 @@ public enum WorkOrderErrorCode implements ErrorCode {
     WORK_ORDER_LOCKED,
     ESTIMATE_NOT_APPROVED,
     TRACKING_TOKEN_INVALID,
-    TRACKING_TOKEN_EXPIRED;
+    TRACKING_TOKEN_EXPIRED,
+    PAYMENT_NOT_CONFIRMED;
 
     @Override
     public String getCode() {

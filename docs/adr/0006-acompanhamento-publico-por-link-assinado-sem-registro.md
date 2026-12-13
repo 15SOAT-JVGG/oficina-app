@@ -18,7 +18,8 @@ sempre tem trinta dias a partir da última novidade. Como no link de decisão, o
 mais longo que a janela, para que um link vencido seja lido e respondido como expirado (410) em vez
 de morrer antes disso como se fosse forjado (400).
 
-A resposta pública conta apenas `workOrderId`, `status`, `openedAt`, `closedAt` e `cancelledAt`. Um
+A resposta pública conta `workOrderId`, `status`, `openedAt`, `closedAt` e `cancelledAt`; após
+cancelamento também inclui `cancellationReason`. Um
 e-mail é reencaminhado e um link é colado em conversas, então o que ele abre é o mínimo que responde
 à pergunta "e o meu carro?" — valores, peças, descrição e mecânico continuam só no canal
 administrativo.

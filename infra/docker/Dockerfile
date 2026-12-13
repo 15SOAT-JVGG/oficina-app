@@ -25,6 +25,7 @@ RUN mvn dependency:go-offline -B -q \
 
 # Copia o código-fonte e executa o build
 COPY src/ src/
+COPY docs/events/ docs/events/
 RUN mvn package -B -DskipTests \
       -Dnexus.url=${NEXUS_URL:-https://repo.maven.apache.org/maven2}
 

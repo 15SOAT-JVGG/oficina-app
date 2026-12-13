@@ -1,0 +1,14 @@
+{
+  "eventId": "64e76e2b-ae3f-4a4a-a22f-e31b60d0ccb5",
+  "version": 1,
+  "sagaId": "05782cb9-b5b6-4b83-9489-467f54e41fce",
+  "correlationId": "64c69c14-84c3-4861-916c-b057979437fe",
+  "causationId": "af8ecf8d-6d9c-413d-b0f1-25ad38106b50",
+  "workOrderId": "84a9a0cc-daf1-4a9f-b438-5cf6e43d4802",
+  "occurredAt": "2026-12-05T12:00:00Z",
+  "type": "parts.reserved",
+  "data": {
+    "estimateId": "51c454a5-bdcd-44cf-abba-3c97c4630e69",
+    "reservationId": "51c454a5-bdcd-44cf-abba-3c97c4630e69"
+  }
+}

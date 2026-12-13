@@ -8,7 +8,7 @@ import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.ExpiredWorkOr
 
 /**
  * O direito de acompanhar uma ordem de serviço pelo link que a oficina enviou. Ao contrário do
- * {@link EstimateDecisionToken}, acompanhar não decide nada e não se gasta: o mesmo link vale por
+ * token de decisão, acompanhar não decide nada e não se gasta: o mesmo link vale por
  * trinta dias e quantas vezes o cliente quiser abri-lo. Por isso não há registro no banco — a data
  * de emissão que viaja assinada no link é tudo o que o prazo precisa.
  */

@@ -67,3 +67,6 @@ crash.log
 # Relatório gerado pelo infra/scripts/verify-lab.sh: vale apenas para a sessão do lab em
 # que foi coletado, então versioná-lo só produziria um registro desatualizado
 lab-capabilities*.md
+
+# Terraform working data
+terraform/.terraform/

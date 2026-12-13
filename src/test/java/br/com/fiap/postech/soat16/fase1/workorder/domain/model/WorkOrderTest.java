@@ -3,6 +3,8 @@ package br.com.fiap.postech.soat16.fase1.workorder.domain.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -19,7 +21,6 @@ import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.Vehicle;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.EstimateNotApprovedException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.InvalidWorkOrderStatusTransitionException;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.exception.WorkOrderLockedException;
-import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.EstimateStatus;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderPriority;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
 
@@ -188,9 +189,37 @@ class WorkOrderTest {
         }
 
         @Test
+        @DisplayName("keeps failed execution in progress and locks it for manual review")
+        void marksExecutionForManualReviewWithoutCancelling() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.IN_PROGRESS);
+
+            order.markUnderManualReview("Falha no reparo", CHANGED_AT);
+
+            assertEquals(WorkOrderStatus.IN_PROGRESS, order.getStatus());
+            assertEquals("Falha no reparo", order.getManualReviewReason());
+            assertEquals(CHANGED_AT, order.getManualReviewAt());
+            assertNull(order.getCancelledAt());
+            assertThrows(WorkOrderLockedException.class,
+                    () -> order.transitionTo(WorkOrderStatus.COMPLETED, true, CHANGED_AT.plusMinutes(1)));
+        }
+
+        @Test
+        @DisplayName("requires an active execution and a nonblank reason for manual review")
+        void rejectsInvalidManualReview() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.DIAGNOSIS);
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> order.markUnderManualReview("Falha", CHANGED_AT));
+            order.setStatus(WorkOrderStatus.IN_PROGRESS);
+            assertThrows(IllegalArgumentException.class,
+                    () -> order.markUnderManualReview("  ", CHANGED_AT));
+        }
+
+        @Test
         @DisplayName("entrega uma OS concluída e registra o histórico")
         void deliversCompletedOrder() {
             WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.COMPLETED);
+            order.setPaymentStatus(br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus.CONFIRMED);
 
             WorkOrderHistory history = order.transitionTo(
                     WorkOrderStatus.DELIVERED,
@@ -201,69 +230,69 @@ class WorkOrderTest {
             assertEquals(WorkOrderStatus.COMPLETED, history.getPreviousStatus());
             assertEquals(WorkOrderStatus.DELIVERED, history.getNewStatus());
         }
-    }
-
-    @Nested
-    @DisplayName("estimate lifecycle")
-    class EstimateLifecycle {
-
-        private static final LocalDateTime CHANGED_AT = LocalDateTime.of(2026, 1, 10, 10, 0);
 
         @Test
-        @DisplayName("registering an estimate updates value and enters waiting approval")
-        void registersEstimate() {
-            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.DIAGNOSIS);
-            Estimate estimate = estimate(order, "175.00");
+        @DisplayName("bloqueia a entrega enquanto o pagamento não foi confirmado")
+        void rejectsDeliveryWithoutConfirmedPayment() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.COMPLETED);
 
-            var history = order.registerEstimate(estimate, CHANGED_AT);
-
-            assertEquals(new BigDecimal("175.00"), order.getEstimatedValue());
-            assertEquals(WorkOrderStatus.WAITING_APPROVAL, order.getStatus());
-            assertTrue(history.isPresent());
-        }
-
-        @Test
-        @DisplayName("approval advances a waiting work order to execution")
-        void registersApproval() {
-            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.WAITING_APPROVAL);
-            Estimate estimate = estimate(order, "175.00");
-            estimate.setStatus(EstimateStatus.APPROVED);
-
-            var history = order.registerEstimateApproval(estimate, CHANGED_AT);
-
-            assertEquals(WorkOrderStatus.IN_PROGRESS, order.getStatus());
-            assertTrue(history.isPresent());
-            assertTrue(order.hasReservedStock());
-        }
-
-        @Test
-        @DisplayName("rejection completes a waiting work order and records cancellation time")
-        void registersRejection() {
-            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.WAITING_APPROVAL);
-
-            var history = order.registerEstimateRejection(CHANGED_AT);
-
-            assertEquals(WorkOrderStatus.COMPLETED, order.getStatus());
-            assertEquals(CHANGED_AT, order.getClosedAt());
-            assertEquals(CHANGED_AT, order.getCancelledAt());
-            assertTrue(history.isPresent());
-        }
-
-        @Test
-        @DisplayName("OS concluída por recusa não pode ser entregue")
-        void rejectsDeliveryAfterEstimateRejection() {
-            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.WAITING_APPROVAL);
-            order.registerEstimateRejection(CHANGED_AT);
-
-            assertThrows(
-                    WorkOrderLockedException.class,
-                    () -> order.transitionTo(WorkOrderStatus.DELIVERED, false, CHANGED_AT.plusMinutes(1)));
+            assertThrows(br.com.fiap.postech.soat16.fase1.workorder.domain.exception.PaymentNotConfirmedException.class,
+                    () -> order.transitionTo(WorkOrderStatus.DELIVERED, true, CHANGED_AT));
         }
     }
 
     @Nested
     @DisplayName("closing")
     class Closing {
+
+        @Test
+        @DisplayName("conclui por recusa somente depois da confirmação de liberação")
+        void cancelsAfterConfirmedCustomerRejection() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.WAITING_APPROVAL);
+            LocalDateTime rejectedAt = LocalDateTime.of(2026, 1, 10, 17, 0);
+
+            WorkOrderHistory history = order.cancelByCustomerRejection(rejectedAt);
+
+            assertEquals(WorkOrderStatus.COMPLETED, order.getStatus());
+            assertEquals(rejectedAt, order.getCancelledAt());
+            assertEquals(rejectedAt, order.getClosedAt());
+            assertEquals("recusa", order.getCancellationReason());
+            assertEquals(WorkOrderStatus.COMPLETED, history.getNewStatus());
+            assertNotNull(history.getWorkOrder());
+        }
+
+        @Test
+        @DisplayName("não permite cancelamento por recusa fora de WAITING_APPROVAL")
+        void rejectsCustomerRejectionOutsideApproval() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.DIAGNOSIS);
+
+            assertThrows(InvalidWorkOrderStatusTransitionException.class,
+                    () -> order.cancelByCustomerRejection(LocalDateTime.now()));
+        }
+
+        @Test
+        @DisplayName("conclui por expiração após a confirmação da liberação")
+        void cancelsAfterConfirmedEstimateExpiration() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.WAITING_APPROVAL);
+            LocalDateTime expiredAt = LocalDateTime.of(2026, 1, 10, 17, 0);
+
+            WorkOrderHistory history = order.cancelByEstimateExpiration(expiredAt);
+
+            assertEquals(WorkOrderStatus.COMPLETED, order.getStatus());
+            assertEquals(expiredAt, order.getCancelledAt());
+            assertEquals(expiredAt, order.getClosedAt());
+            assertEquals("expiração", order.getCancellationReason());
+            assertEquals(WorkOrderStatus.COMPLETED, history.getNewStatus());
+        }
+
+        @Test
+        @DisplayName("não permite cancelar por expiração fora de WAITING_APPROVAL")
+        void rejectsEstimateExpirationOutsideApproval() {
+            WorkOrder order = workOrder(UUID.randomUUID(), WorkOrderStatus.DIAGNOSIS);
+
+            assertThrows(InvalidWorkOrderStatusTransitionException.class,
+                    () -> order.cancelByEstimateExpiration(LocalDateTime.now()));
+        }
 
         @Test
         @DisplayName("uses estimated value when final value is omitted")
@@ -289,11 +318,5 @@ class WorkOrderTest {
         }
     }
 
-    private Estimate estimate(WorkOrder order, String total) {
-        Estimate estimate = new Estimate();
-        estimate.setWorkOrder(order);
-        estimate.setStatus(EstimateStatus.PENDING);
-        estimate.setTotalAmount(new BigDecimal(total));
-        return estimate;
-    }
+
 }

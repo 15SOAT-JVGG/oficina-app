@@ -2,6 +2,7 @@ package br.com.fiap.postech.soat16.fase1.workorder.application.mapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.UUID;
 
@@ -11,7 +12,9 @@ import org.junit.jupiter.api.Test;
 
 import br.com.fiap.postech.soat16.fase1.customer.domain.model.Customer;
 import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.Vehicle;
+import br.com.fiap.postech.soat16.fase1.worker.domain.model.Worker;
 import br.com.fiap.postech.soat16.fase1.workorder.application.result.WorkOrderResult;
+import br.com.fiap.postech.soat16.fase1.workorder.application.result.WorkOrderTrackingResult;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.WorkOrder;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderPriority;
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.WorkOrderStatus;
@@ -53,6 +56,46 @@ class WorkOrderMapperTest {
             assertEquals("Troca de pastilhas de freio", result.description());
             assertEquals(WorkOrderPriority.HIGH, result.priority());
             assertEquals(WorkOrderStatus.RECEIVED, result.status());
+        }
+
+        @Test
+        void mapsAssignedWorkerAndReturnsNullForMissingOrder() {
+            UUID workerId = UUID.randomUUID();
+            WorkOrder entity = new WorkOrder();
+            entity.setCustomer(new Customer());
+            entity.setVehicle(new Vehicle());
+            Worker worker = new Worker();
+            worker.setId(workerId);
+            entity.setAssignedWorker(worker);
+
+            assertEquals(workerId, mapper.toResult(entity).assignedWorkerId());
+            assertNull(mapper.toResult(null));
+        }
+    }
+
+    @Nested
+    @DisplayName("toTrackingResult")
+    class ToTrackingResult {
+        @Test
+        void mapsPublicTrackingFieldsAndHandlesMissingOrder() {
+            UUID id = UUID.randomUUID();
+            var openedAt = java.time.LocalDateTime.of(2026, 12, 1, 10, 0);
+            var closedAt = openedAt.plusHours(2);
+            WorkOrder entity = new WorkOrder();
+            entity.setId(id);
+            entity.setStatus(WorkOrderStatus.COMPLETED);
+            entity.setOpenedAt(openedAt);
+            entity.setClosedAt(closedAt);
+
+            WorkOrderTrackingResult result = mapper.toTrackingResult(entity);
+
+            assertNotNull(result);
+            assertEquals(id, result.workOrderId());
+            assertEquals(WorkOrderStatus.COMPLETED, result.status());
+            assertEquals(openedAt, result.openedAt());
+            assertEquals(closedAt, result.closedAt());
+            assertNull(result.cancelledAt());
+            assertNull(mapper.toTrackingResult(null));
         }
     }
 

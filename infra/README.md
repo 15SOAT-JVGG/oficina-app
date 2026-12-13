@@ -258,3 +258,89 @@ preserva. Depois de reiniciar:
 Enquanto o banco não está alcançável, a aplicação reinicia em laço com
 `Acquisition timeout while waiting for new connection` no Flyway — é esperado e se resolve sozinho
 quando o banco volta.
+
+## Seed e demonstração de HPA por workflow
+
+Em **Actions → Homolog - seed and HPA simulation → Run workflow**, escolha a branch `main`.
+O workflow opera exclusivamente em `homolog`; resolve o Gateway `oficina-homolog` na conta
+esperada e não recebe URL/namespace arbitrários. Não entrega imagem nem altera o HPA.
+
+| Entrada | Padrão | Limite / efeito |
+|---|---|---|
+| operation | seed_only | seed_only, load_only ou seed_and_load |
+| work_orders | 6 | 1-100 OS; ignorado no modo load_only |
+| duration_seconds | 180 | 30-300 segundos de carga |
+| concurrency | 2 | 1-30 workers; limite global de 4 requisições/s |
+
+O seed cria um lote novo: um cliente, um veículo, uma peça com estoque próprio e a quantidade
+solicitada de OS. As OS são distribuídas em RECEIVED, DIAGNOSIS, WAITING_APPROVAL, IN_PROGRESS,
+COMPLETED e DELIVERED, usando os endpoints reais de orçamento, aprovação, fechamento e entrega.
+Cada escrita do ciclo de OS espera cinco segundos antes de ser enviada, pois também gera
+notificações. Isso evita uma rajada SMTP no sandbox; seis OS levam cerca de dois minutos
+no seed, antes da carga de CPU. O job permite até 45 minutos para o teto de 100 OS.
+Os documentos/placas são gerados para teste; e-mails usam `example.invalid`. Notificações exigem
+mailer mock ou host `sandbox.smtp.mailtrap.io`, que captura mensagens sem entregar a pessoas.
+Nenhum recurso preexistente é atualizado pelo seed. O lote é identificado pelo prefixo FIAP-DEMO.
+
+Os registros permanecem em homologação. Cada disparo, inclusive um rerun, cria um novo lote;
+o script não repete automaticamente uma escrita com timeout, pois ela pode ter sido confirmada
+pelo servidor. Não há backdate, alteração SQL, exclusão automática nem relógio de negócio falso.
+O resumo contabiliza somente escritas confirmadas.
+
+A carga usa logins válidos para exercitar BCrypt/CPU. A concorrência sobe de um worker até
+o valor escolhido numa rampa de até 60s, dando tempo para o HPA reagir. O padrão é de dois
+workers; valores maiores podem provocar reprovação pelo orçamento de erros. O HPA precisa estar saudável, com métricas de
+CPU e espaço para crescer antes do início. O monitor consulta réplicas atuais, desejadas, Ready e
+CPU/memória a cada 15s; perda de todas as réplicas Ready interrompe novos agendamentos de tráfego.
+Há orçamento de erro e timeout por requisição; nenhuma resposta falha é contabilizada como sucesso.
+Após a carga, observa recuperação por até 240s. O modo com carga reprova se não houver uma réplica
+Ready adicional ou retorno ao número inicial de réplicas. Não força escala nem promete atingir o teto.
+O disparo manual compartilha a trava deploy-homolog com o Workflow Deploy, evitando rollout
+concorrente. Evite outras cargas iniciadas fora desses workflows durante a demonstração.
+
+Pré-requisitos no Environment `homolog`: `APP_SEED_ADMIN_PASSWORD`, opcionalmente a variable
+`APP_SEED_ADMIN_USERNAME`, e os três secrets Organization `HOMOLOG_AWS_*`. O workflow usa acesso
+AWS apenas para validar o alvo/configurar kubeconfig; as consultas de Kubernetes são read-only.
+A aplicação e o banco são acessados exclusivamente pela API pública para criar os dados sintéticos.
+
+No Summary e no artifact `homolog-simulation-<run_id>` ficam `summary.json`, `hpa.csv` e a fixture sintética descrita abaixo,
+com contagens, latência p95 medida pelo cliente e evolução de réplicas. Credenciais, JWT,
+placas, IDs de recursos e corpos de resposta não são impressos nem enviados a artifacts.
+
+Acompanhe os dashboards [Visão geral](https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/observability/d/oficina-api-jvm)
+e [Infraestrutura](https://dcs5hfax0e.execute-api.us-east-1.amazonaws.com/observability/d/oficina-kubernetes).
+O tráfego produz eventos reais, mas não implementa as séries HTTP/histogramas, agregações de negócio
+ou exportação de traces que a revisão da Fase 3 identificou como pendentes.
+
+O padrão agora executa somente o seed de seis OS, sem carga. Para exercitar HPA,
+selecione load_only ou seed_and_load explicitamente. O perfil leve ainda não comprova
+estabilidade nem garante escala; os critérios de erro e Ready continuam obrigatórios.
+
+### Massa pronta para Postman
+
+Um seed aprovado também exporta FIAP-Massa-Pronta.postman_environment.json no artifact.
+Contém somente CPF gerado para teste e IDs do cliente/veículo/peça criados pelo próprio seed,
+conforme autorização para tornar a massa acadêmica visível. Senha e tokens ficam vazios.
+O Summary continua agregado; nenhum registro preexistente é exportado.
+Importe esse ambiente, preencha adminPassword localmente e execute a collection de ciclo de OS.
+O arquivo só é criado após seed aprovado; load_only não gera fixture.
+
+### Senha do administrador e limpeza de seed (homolog)
+
+Action **Homolog - admin password and seed cleanup**, somente na main.
+Compartilha a trava deploy-homolog com deploy/seed, valida a conta do Lab e usa Job
+temporário sem exposição pública. Job, ConfigMap, secret temporária e kubeconfig são removidos.
+
+- rotate_admin: usa APP_SEED_ADMIN_PASSWORD do Environment homolog, troca o hash BCrypt
+  somente do usuário admin ativo/ADMIN, sincroniza a secret Kubernetes e testa login no Gateway.
+  O seed inicial não troca senha de usuário existente; por isso esta operação é explícita.
+- preview_seed (padrão): informar batch exato FIAP-DEMO-xxxxxxxxxxxx. Retorna só contagens.
+- delete_seed: informar o mesmo batch em batch e confirmation. Remove dependências, OS,
+  veículo, cliente e peça isolados desse lote em transação; não altera usuários da aplicação.
+
+Não existe opção de apagar todas as massas. A ação bloqueia cliente do Authorizer, uso de
+estoque/veículo fora do lote, descrições fora do prefixo, lotes grandes e cardinalidades
+inesperadas. Referências desconhecidas/falhas causam rollback. Não há backup automático
+para exclusão; recriar seed gera novos IDs/CPF e exige importar o novo ambiente Postman.
+Após apagar o lote atualmente publicado, o ambiente Massa Pronta antigo deixa de ser válido.
+A senha não deve ser commitada; o arquivo pessoal de acesso fica fora do repositório.

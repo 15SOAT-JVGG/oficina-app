@@ -1,0 +1,15 @@
+{
+  "eventId": "4fc6e89f-233c-4152-8aa2-1bfa4345bf3c",
+  "type": "parts.released",
+  "version": 1,
+  "sagaId": "05782cb9-b5b6-4b83-9489-467f54e41fce",
+  "correlationId": "64c69c14-84c3-4861-916c-b057979437fe",
+  "causationId": "9f11b125-d555-4d7f-8293-045a58bc545b",
+  "workOrderId": "84a9a0cc-daf1-4a9f-b438-5cf6e43d4802",
+  "occurredAt": "2026-12-05T12:02:00Z",
+  "data": {
+    "estimateId": "51c454a5-bdcd-44cf-abba-3c97c4630e69",
+    "reservationId": "51c454a5-bdcd-44cf-abba-3c97c4630e69",
+    "reason": "ESTIMATE_EXPIRED"
+  }
+}

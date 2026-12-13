@@ -1,0 +1,14 @@
+{
+  "eventId": "7b40a763-388f-4b47-a02c-2d6f16d90b05",
+  "type": "execution.completed",
+  "version": 1,
+  "sagaId": "41353eb5-090b-4c3d-8cfc-a61da1c04b50",
+  "correlationId": "58ca9ce7-795a-4975-9aaa-c2cbfbf526f9",
+  "causationId": "e819fd6f-d75f-4cfc-88fb-991b03fe3124",
+  "workOrderId": "31fc0fa6-b322-467d-965b-b94b6282798d",
+  "occurredAt": "2026-12-06T13:00:00Z",
+  "data": {
+    "estimateId": "ab457704-601a-48f7-ac96-8710e994adbb",
+    "finalAmount": 125.50
+  }
+}

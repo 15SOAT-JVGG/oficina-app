@@ -3,6 +3,9 @@
 
 # ── Fontes necessários para o build multistage ────────────────────────────────
 !src/
+!docs/
+!docs/events/
+!docs/events/**/*.schema.json
 !pom.xml
 !mvnw
 !.mvn/
