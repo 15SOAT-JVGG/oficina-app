@@ -140,6 +140,22 @@ class PaymentEventJournalIT {
         assertEquals("DECLINED", paymentStatus(fixture.workOrderId()));
     }
 
+    @Test
+    @DisplayName("Tipo de pagamento desconhecido é rejeitado sem alterar a projeção")
+    void rejectsUnsupportedPaymentEventWithoutSideEffects() {
+        Fixture fixture = fixture();
+        UUID chargeEventId = UUID.randomUUID();
+        var chargeIssued = event(fixture, chargeEventId, "billing.charge-issued", fixture.executionEventId(),
+                fixture.amount());
+        assertEquals(PaymentEventPort.Outcome.APPLIED, await(() -> journal.record(chargeIssued)));
+
+        var unsupported = event(fixture, UUID.randomUUID(), "payment.refunded", chargeEventId, fixture.amount());
+
+        assertThrows(IllegalStateException.class, () -> await(() -> journal.record(unsupported)));
+        assertEquals(0L, inboxCount(unsupported.eventId()));
+        assertEquals("PENDING", paymentStatus(fixture.workOrderId()));
+    }
+
     private PaymentEventPort.Event event(Fixture fixture, UUID eventId, String type, UUID causationId, BigDecimal amount) {
         return new PaymentEventPort.Event(eventId, type, fixture.workOrderId(), causationId, fixture.sagaId(),
                 fixture.correlationId(), fixture.estimateId(), fixture.chargeId(), amount, "BRL");
