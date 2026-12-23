@@ -622,6 +622,7 @@ do Billing. Cliente, veículo e equipe continuam validados pelo OS.
 | `execution.failed` | OS | Manter `IN_PROGRESS` e expor motivo na revisão manual | Nenhum | Não cancelar nem repetir a execução automaticamente |
 | `billing.charge-issued` | OS | Registrar cobrança pendente após conclusão | Nenhum | Confirmação depende do evento de pagamento correspondente |
 | `payment.confirmed` | OS | Registrar pagamento confirmado e permitir entrega | Nenhum | Inbox e correlação com a cobrança emitida |
+| `payment.declined` | OS | Registrar pagamento recusado e manter a entrega bloqueada | Nenhum | A OS continua concluída e na fila operacional; não há nova cobrança automática |
 
 Os [schemas e exemplos](docs/events/v1/README.md) foram validados em conjunto localmente em
 05/12/2026 sobre os SHAs dos PRs #121 e #3; a evidência reproduzível está em

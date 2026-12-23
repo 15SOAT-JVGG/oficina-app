@@ -2,6 +2,7 @@ package br.com.fiap.postech.soat16.fase1.workorder.adapter.out.integration;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.net.URI;
 import java.time.Duration;
@@ -109,7 +110,8 @@ public class WorkOrderLifecycleSteps {
                 .put("reservationId", state.estimateId.toString());
         send(reserved);
         var sentToCustomer = event("estimate.sent-to-customer", UUID.randomUUID(), state.reservedEventId);
-        sentToCustomer.putObject("data").put("estimateId", state.estimateId.toString());
+        sentToCustomer.putObject("data").put("estimateId", state.estimateId.toString())
+                .put("decisionExpiresAt", Instant.now().plus(Duration.ofDays(7)).toString());
         state.approvalEventId = UUID.fromString(sentToCustomer.path("eventId").asText());
         send(sentToCustomer);
     }
@@ -140,6 +142,22 @@ public class WorkOrderLifecycleSteps {
         send(confirmed);
         given().auth().oauth2(state.token).contentType("application/json").body("{\"status\":\"DELIVERED\"}")
                 .patch(WORK_ORDERS_PATH + "/" + state.workOrderId + "/status").then().statusCode(200);
+    }
+
+    @When("o Billing emite a cobrança e informa que o pagamento foi recusado")
+    public void billingIssuesChargeAndReportsDeclinedPayment() throws Exception {
+        var charge = event("billing.charge-issued", UUID.randomUUID(), state.completionEventId);
+        UUID chargeId = UUID.randomUUID();
+        charge.putObject("data").put("estimateId", state.estimateId.toString()).put("chargeId", chargeId.toString())
+                .put("amount", 120.00).put("currency", "BRL");
+        send(charge);
+        state.resultEventId = UUID.randomUUID();
+        var declined = event("payment.declined", state.resultEventId, UUID.fromString(charge.path("eventId").asText()));
+        declined.putObject("data").put("estimateId", state.estimateId.toString()).put("chargeId", chargeId.toString())
+                .put("amount", 120.00).put("currency", "BRL");
+        send(declined);
+        send(declined);
+        state.inboxEventCount = countInbox(state.resultEventId);
     }
 
     @When("o Billing informa que falta uma peça")
@@ -197,6 +215,17 @@ public class WorkOrderLifecycleSteps {
         var current = status();
         assertEquals("DELIVERED", current.path("status").asText());
         assertEquals("CONFIRMED", current.path("paymentStatus").asText());
+    }
+
+    @Then("a OS continua concluída com pagamento recusado e a entrega bloqueada")
+    public void workOrderKeepsDeclinedPaymentAndBlocksDelivery() {
+        var current = status();
+        assertEquals("COMPLETED", current.path("status").asText());
+        assertEquals("DECLINED", current.path("paymentStatus").asText());
+        assertFalse(current.hasNonNull("cancellationReason"));
+        assertEquals(1, state.inboxEventCount, "A recusa do pagamento deve ser registrada uma única vez");
+        given().auth().oauth2(state.token).contentType("application/json").body("{\"status\":\"DELIVERED\"}")
+                .patch(WORK_ORDERS_PATH + "/" + state.workOrderId + "/status").then().statusCode(422);
     }
 
     @Then("o orçamento fica marcado como falho")

@@ -124,13 +124,16 @@ class EstimateResultDecoderTest {
         String confirmed = example("payment-confirmed");
         assertEquals("payment.confirmed", decoder.decodePaymentEvent(confirmed).type());
         assertTrue(decoder.isPaymentEvent(confirmed));
+        String declined = example("payment-declined");
+        assertEquals("payment.declined", decoder.decodePaymentEvent(declined).type());
+        assertTrue(decoder.isPaymentEvent(declined));
         assertFalse(decoder.isPaymentEvent(example("estimate-created")));
         assertThrows(IllegalArgumentException.class, () -> decoder.isPaymentEvent("{"));
         assertThrows(IllegalArgumentException.class, () -> decoder.decodePaymentEvent("{"));
         assertThrows(IllegalArgumentException.class,
                 () -> decoder.decodePaymentEvent(chargeIssued.replace("125.50", "0")));
         assertThrows(IllegalArgumentException.class,
-                () -> decoder.decodePaymentEvent(chargeIssued.replace("billing.charge-issued", "payment.declined")));
+                () -> decoder.decodePaymentEvent(chargeIssued.replace("billing.charge-issued", "payment.unknown")));
     }
 
     private String example(String name) throws Exception {

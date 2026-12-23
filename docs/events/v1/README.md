@@ -18,6 +18,7 @@ da ordem. Nenhum serviço consulta o banco de outro.
 | `execution.failed` | Execution | OS | Marca em revisão manual uma OS em `IN_PROGRESS`; não cancela nem conclui o serviço. O evento exige `estimateId`, `code` e `reason`, e sua causa deve ser o evento `execution.enqueued` correspondente. |
 | `billing.charge-issued` | Billing | OS | Projeta cobrança pendente após `execution.completed`; confirma OS, saga, correlação, orçamento, valor e moeda. |
 | `payment.confirmed` | Billing | OS | Libera entrega após a cobrança emitida correspondente; `causationId` referencia o `billing.charge-issued`. |
+| `payment.declined` | Billing | OS | Registra o pagamento recusado; a OS continua concluída e a entrega, bloqueada. `causationId` referencia o `billing.charge-issued`. |
 | `parts.released` | Execution | OS | Confirma a liberação: `CUSTOMER_REJECTION` conclui a OS com motivo público `recusa`; `ESTIMATE_EXPIRED` conclui com motivo público `expiração`. |
 
 O envelope de todo evento tem `eventId`, `type`, `version`, `sagaId`, `correlationId`, `causationId`, `workOrderId`,
