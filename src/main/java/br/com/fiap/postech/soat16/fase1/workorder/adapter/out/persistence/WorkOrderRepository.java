@@ -23,13 +23,15 @@ import lombok.RequiredArgsConstructor;
 public class WorkOrderRepository
         implements PanacheRepositoryBase<WorkOrderJpaEntity, UUID>, WorkOrderPersistencePort {
 
+    private static final List<PaymentStatus> UNPAID = List.of(PaymentStatus.PENDING, PaymentStatus.DECLINED);
+
     private static final String CUSTOMER_FILTER = "customer.id = ?1";
 
     private final WorkOrderHistoryRepository historyRepository;
 
     @Override
     public Uni<List<WorkOrder>> findOperationalQueuePage(int page, int size) {
-        return find(OperationalQueueQuery.pageQuery(), WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING)
+        return find(OperationalQueueQuery.pageQuery(), WorkOrderStatus.operationalQueue(), UNPAID)
                 .page(page, size).list()
                 .map(entities -> entities.stream()
                         .map(WorkOrderPersistenceMapper::toDomain)
@@ -38,7 +40,7 @@ public class WorkOrderRepository
 
     @Override
     public Uni<Long> countOperationalQueue() {
-        return find(OperationalQueueQuery.countQuery(), WorkOrderStatus.operationalQueue(), PaymentStatus.PENDING).count();
+        return find(OperationalQueueQuery.countQuery(), WorkOrderStatus.operationalQueue(), UNPAID).count();
     }
 
     @Override

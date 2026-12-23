@@ -1,6 +1,7 @@
 package br.com.fiap.postech.soat16.fase1.workorder.adapter.in.rest.openapi;
 
 import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -141,5 +142,12 @@ class WorkOrderOpenApiContractIT {
             assertFalse(statuses.contains(UNAUTHORIZED));
             assertFalse(statuses.contains(FORBIDDEN));
         }
+    }
+
+    @Test
+    @DisplayName("publica os estados de pagamento, inclusive o recusado")
+    void documentsEveryPaymentStatus() {
+        assertEquals(List.of("PENDING", "CONFIRMED", "DECLINED"),
+                publishedContract().getList("components.schemas.PaymentStatus.enum"));
     }
 }

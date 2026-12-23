@@ -24,7 +24,8 @@
   confirmação do pagamento da cobrança.
 - **Revisão manual:** situação de uma Ordem de Serviço cujo atendimento falhou depois de iniciada a
   execução e que espera uma decisão da oficina, porque trabalho já feito não se desfaz.
-- **Fila operacional:** conjunto das Ordens de Serviço ainda em atendimento, do estágio de trabalho
+- **Fila operacional:** conjunto das Ordens de Serviço ainda em atendimento ou concluídas com
+  pagamento pendente ou recusado, do estágio de trabalho
   mais avançado para o recém-recebido e, dentro de cada estágio, da mais antiga para a mais recente.
 - **Fila de execução:** Ordens de Serviço com orçamento aprovado esperando ou em reparo, da mais
   antiga para a mais recente. É a fila dos mecânicos, distinta da fila operacional, que cobre todo o

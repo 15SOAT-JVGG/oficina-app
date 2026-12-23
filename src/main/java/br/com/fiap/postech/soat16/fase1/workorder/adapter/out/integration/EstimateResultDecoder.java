@@ -40,7 +40,8 @@ public class EstimateResultDecoder {
                 Map.entry("execution.failed", load(factory, config, "execution-failed")),
                 Map.entry("parts.released", load(factory, config, "parts-released")),
                 Map.entry("billing.charge-issued", load(factory, config, "billing-charge-issued")),
-                Map.entry("payment.confirmed", load(factory, config, "payment-confirmed")));
+                Map.entry("payment.confirmed", load(factory, config, "payment-confirmed")),
+                Map.entry("payment.declined", load(factory, config, "payment-declined")));
     }
 
     public EstimateResultJournal.Event decode(String payload) {
@@ -131,7 +132,7 @@ public class EstimateResultDecoder {
 
     public boolean isPaymentEvent(String payload) {
         try {
-            return java.util.Set.of("billing.charge-issued", "payment.confirmed")
+            return java.util.Set.of("billing.charge-issued", "payment.confirmed", "payment.declined")
                     .contains(mapper.readTree(payload).path("type").asText());
         } catch (IOException exception) {
             throw new IllegalArgumentException("JSON de evento inválido", exception);

@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 
 import jakarta.inject.Inject;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import br.com.fiap.postech.soat16.fase1.customer.adapter.out.persistence.CustomerRepository;
@@ -112,6 +113,36 @@ class PaymentEventJournalIT {
         assertThrows(IllegalStateException.class, () -> await(() -> journal.record(conflictingConfirmation)));
         assertEquals(0L, inboxCount(conflictingConfirmationEventId));
         assertEquals("CONFIRMED", paymentStatus(fixture.workOrderId()));
+    }
+
+    @Test
+    @DisplayName("Recusa só é aplicada à cobrança emitida e não pode virar confirmação")
+    void declinedPaymentIsIdempotentAndMatchesTheIssuedCharge() {
+        Fixture fixture = fixture();
+        UUID chargeEventId = UUID.randomUUID();
+        var chargeIssued = event(fixture, chargeEventId, "billing.charge-issued", fixture.executionEventId(),
+                fixture.amount());
+        assertEquals(PaymentEventPort.Outcome.APPLIED, await(() -> journal.record(chargeIssued)));
+
+        var wrongAmount = event(fixture, UUID.randomUUID(), "payment.declined", chargeEventId, new BigDecimal("999.00"));
+        assertThrows(IllegalStateException.class, () -> await(() -> journal.record(wrongAmount)));
+        var wrongCause = event(fixture, UUID.randomUUID(), "payment.declined", UUID.randomUUID(), fixture.amount());
+        assertThrows(IllegalStateException.class, () -> await(() -> journal.record(wrongCause)));
+        assertEquals(0L, inboxCount(wrongAmount.eventId()));
+        assertEquals("PENDING", paymentStatus(fixture.workOrderId()));
+
+        var declined = event(fixture, UUID.randomUUID(), "payment.declined", chargeEventId, fixture.amount());
+        assertEquals(PaymentEventPort.Outcome.APPLIED, await(() -> journal.record(declined)));
+        assertEquals(PaymentEventPort.Outcome.DUPLICATE, await(() -> journal.record(declined)));
+
+        var confirmed = event(fixture, UUID.randomUUID(), "payment.confirmed", chargeEventId, fixture.amount());
+        assertThrows(IllegalStateException.class, () -> await(() -> journal.record(confirmed)));
+        assertEquals("DECLINED", paymentStatus(fixture.workOrderId()));
+    }
+
+    private PaymentEventPort.Event event(Fixture fixture, UUID eventId, String type, UUID causationId, BigDecimal amount) {
+        return new PaymentEventPort.Event(eventId, type, fixture.workOrderId(), causationId, fixture.sagaId(),
+                fixture.correlationId(), fixture.estimateId(), fixture.chargeId(), amount, "BRL");
     }
 
     private Fixture fixture() {
