@@ -28,6 +28,7 @@ falham sem ACK para que a fila os retente. Um evento com projeção existente, m
 não altera a OS.
 
 `execution.enqueued` e `parts.released` têm `causationId` não nulo, mas a OS não consome os eventos Billing
-`estimate.approved`/`estimate.rejected` e portanto não consegue comparar esse ID remoto com sua inbox. Para esses
+`estimate.approved`/`estimate.rejected` e portanto não consegue comparar esse ID remoto com sua inbox. O mesmo vale para
+`estimate.cancelled`, causado pelo `parts.reservation-failed` do Execution. Para esses
 resultados, a OS valida envelope, saga, correlação, OS, orçamento, reserva e estado prévio. O gateway mantém o tracking
 público no OS e encaminha as rotas de decisão para Billing e as rotas de fila, mão de obra e encerramento para Execution.
