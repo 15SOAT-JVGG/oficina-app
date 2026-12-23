@@ -276,6 +276,8 @@ dependências e leva alguns minutos; nas próximas é quase instantâneo (cache)
 
 - API: `http://localhost:8080`
 - Swagger UI: `http://localhost:9000/q/swagger-ui` (interface de gerenciamento)
+- E-mails do orçamento e da cobrança: `http://localhost:8025`
+- Pagamento simulado: `APP_PAYMENT_FAKE_OUTCOME=APPROVED` (padrão), `DECLINED` ou `TIMEOUT`
 - Login: **`admin` / `admin123`** (ver [Autenticação JWT](docs/FASE-1.md#autenticação-jwt))
 
 | Ação                      | Comando                      |
@@ -313,6 +315,23 @@ O mesmo smoke test da pipeline roda contra o ambiente local:
 export APP_SEED_ADMIN_PASSWORD=admin123
 infra/scripts/smoke-test.sh http://localhost:8080
 ```
+
+### Saga ponta a ponta
+
+Sobe OS, Billing e Execution reais num ambiente separado do de desenvolvimento, percorre a Saga pelas APIs e
+pelo link do e-mail de orçamento, e apaga tudo no final. Requer Docker, Python 3.9+ e os checkouts de
+`oficina-billing` e `oficina-execution` ao lado deste repositório (ou `BILLING_SOURCE` e `EXECUTION_SOURCE`):
+
+```shell
+python3 infra/e2e/saga.py               # --no-build reaproveita as imagens; --keep mantém o ambiente no ar
+```
+
+Os cenários são: pagamento aprovado até a entrega, falta de peça, recusa do cliente e pagamento recusado. Cada um
+exige filas consumidas e DLQs vazias. Antes deles, o teste confere se os filtros das filas no LocalStack são os
+mesmos do Terraform dos três serviços. Se algo falhar, os logs ficam em `target/e2e`.
+
+O workflow [`saga-e2e.yml`](.github/workflows/saga-e2e.yml) roda o mesmo comando em PRs para `main`, sem bloquear o
+merge, conforme o [ADR-0008](docs/adr/0008-fronteiras-e-saga-da-fase-4.md). Ele não substitui a validação em homologação.
 
 ---
 
@@ -632,7 +651,7 @@ provisionamento AWS ou deploy. Os PRs permanecem abertos, e o gate SonarCloud do
 pendente por cobertura de código novo abaixo de 80%.
 
 O Compose lê o checkout do Billing em `../oficina-billing` por padrão; `BILLING_SOURCE` altera
-esse caminho. Há um PostgreSQL para cada serviço, LocalStack para SNS/SQS e um gateway em
+esse caminho, e `EXECUTION_SOURCE` faz o mesmo para o Execution. Há um PostgreSQL para cada serviço, LocalStack para SNS/SQS e um gateway em
 `http://localhost:8080`. O gateway encaminha `/admin/services`, `/admin/parts` e as rotas de decisão
 pública, do cliente e administrativas ao Billing; o tracking público permanece no OS.
 `GET /admin/parts/low-stock` e `PATCH /admin/parts/{id}/stock` são encaminhados ao OS,

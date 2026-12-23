@@ -1,0 +1,61 @@
+name: Saga E2E
+
+# Roda OS, Billing e Execution reais sobre LocalStack. Não é check obrigatório: pelo ADR-0008, o fluxo com os
+# três serviços fica fora dos gates de CI e é validado em homologação.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**/*.md"]
+  workflow_dispatch:
+    inputs:
+      billing_ref:
+        description: Branch, tag ou SHA do oficina-billing
+        default: main
+        type: string
+      execution_ref:
+        description: Branch, tag ou SHA do oficina-execution
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saga-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  saga-e2e:
+    name: Saga ponta a ponta (não bloqueante)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: oficina-app
+
+      - uses: actions/checkout@v4
+        with:
+          repository: 15SOAT-JVGG/oficina-billing
+          ref: ${{ inputs.billing_ref || 'main' }}
+          path: oficina-billing
+
+      - uses: actions/checkout@v4
+        with:
+          repository: 15SOAT-JVGG/oficina-execution
+          ref: ${{ inputs.execution_ref || 'main' }}
+          path: oficina-execution
+
+      - name: Executa a Saga com os três serviços
+        working-directory: oficina-app
+        run: python3 infra/e2e/saga.py
+
+      - name: Publica os logs dos serviços
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: saga-e2e-logs
+          path: oficina-app/target/e2e
+          retention-days: 7
+          if-no-files-found: warn

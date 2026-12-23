@@ -1,0 +1,18 @@
+# Isola o teste ponta a ponta do ambiente de desenvolvimento: sem nomes fixos de container e só com as
+# portas que o teste usa. Os caminhos relativos do docker-compose.yml principal continuam valendo.
+services:
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+  jwt-keys:
+    container_name: !reset null
+  app:
+    container_name: !reset null
+    environment:
+      INFRA_HOST_POSTGRES: postgres
+  localstack:
+    ports: !reset []
+  mailpit:
+    ports: !override ["127.0.0.1:${E2E_MAIL_PORT:-18025}:8025"]
+  gateway:
+    ports: !override ["127.0.0.1:${E2E_PORT:-18080}:8080"]

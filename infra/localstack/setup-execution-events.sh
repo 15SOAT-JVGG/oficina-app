@@ -42,14 +42,25 @@ os_billing_subscription=$(awslocal sns list-subscriptions-by-topic --topic-arn "
     --query "Subscriptions[?Endpoint=='$os_queue_arn'].SubscriptionArn | [0]" --output text)
 if [ "$os_billing_subscription" = "None" ] || [ -z "$os_billing_subscription" ]; then
     awslocal sns subscribe --topic-arn "$billing_topic" --protocol sqs --notification-endpoint "$os_queue_arn" \
-        --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"estimate.created\",\"estimate.creation-failed\",\"estimate.cancelled\",\"estimate.sent-to-customer\"]}"}'
+        --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"estimate.created\",\"estimate.creation-failed\",\"estimate.cancelled\",\"estimate.sent-to-customer\",\"billing.charge-issued\",\"payment.confirmed\",\"payment.declined\"]}"}'
 else
     awslocal sns set-subscription-attributes --subscription-arn "$os_billing_subscription" \
         --attribute-name FilterPolicy \
-        --attribute-value '{"type":["estimate.created","estimate.creation-failed","estimate.cancelled","estimate.sent-to-customer"]}'
+        --attribute-value '{"type":["estimate.created","estimate.creation-failed","estimate.cancelled","estimate.sent-to-customer","billing.charge-issued","payment.confirmed","payment.declined"]}'
 fi
 awslocal sns subscribe --topic-arn "$execution_topic" --protocol sqs --notification-endpoint "$os_queue_arn" \
     --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"parts.reserved\",\"execution.enqueued\",\"parts.released\",\"execution.completed\",\"execution.failed\"]}"}'
 awslocal sns subscribe --topic-arn "$execution_topic" --protocol sqs --notification-endpoint "$billing_queue_arn" \
     --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"parts.reserved\",\"parts.reservation-failed\"]}"}'
+
+payment_dlq=$(awslocal sqs create-queue --queue-name billing-payment-events-dlq.fifo \
+    --attributes FifoQueue=true --query QueueUrl --output text)
+payment_dlq_arn=$(awslocal sqs get-queue-attributes --queue-url "$payment_dlq" \
+    --attribute-names QueueArn --query Attributes.QueueArn --output text)
+payment_queue_arn='arn:aws:sqs:us-east-1:000000000000:billing-payment-events.fifo'
+payment_attributes=$(DLQ_ARN="$payment_dlq_arn" QUEUE_ARN="$payment_queue_arn" TOPIC="$execution_topic" \
+    python3 -c 'import json,os; e=os.environ; print(json.dumps({"FifoQueue":"true","RedrivePolicy":json.dumps({"deadLetterTargetArn":e["DLQ_ARN"],"maxReceiveCount":"5"}),"Policy":json.dumps({"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"sns.amazonaws.com"},"Action":"sqs:SendMessage","Resource":e["QUEUE_ARN"],"Condition":{"ArnEquals":{"aws:SourceArn":e["TOPIC"]}}}]})}))')
+awslocal sqs create-queue --queue-name billing-payment-events.fifo --attributes "$payment_attributes"
+awslocal sns subscribe --topic-arn "$execution_topic" --protocol sqs --notification-endpoint "$payment_queue_arn" \
+    --attributes '{"RawMessageDelivery":"true","FilterPolicy":"{\"type\":[\"execution.completed\"]}"}'
 touch /tmp/oficina-execution-events-ready
