@@ -169,6 +169,19 @@ public class WorkOrderLifecycleSteps {
         state.inboxEventCount = countInbox(state.resultEventId);
     }
 
+    @When("a oficina envia o orçamento e o Billing o cancela por falta de peça")
+    public void billingCancelsEstimateAfterFailedReservation() throws Exception {
+        createEstimate();
+        submitEstimateForReservation();
+        // A causa é o parts.reservation-failed do Execution, que a OS não recebe.
+        var cancelled = event("estimate.cancelled", UUID.randomUUID(), UUID.randomUUID());
+        state.resultEventId = UUID.fromString(cancelled.path("eventId").asText());
+        cancelled.putObject("data").put("estimateId", state.estimateId.toString())
+                .put("code", "INSUFFICIENT_PART_STOCK").put("reason", "Estoque insuficiente");
+        send(cancelled);
+        state.inboxEventCount = countInbox(state.resultEventId);
+    }
+
     @Given("uma OS com orçamento aguardando aprovação")
     public void workOrderWaitingApproval() throws Exception {
         openWorkOrder();
@@ -234,6 +247,14 @@ public class WorkOrderLifecycleSteps {
         assertEquals("FALHOU", current.path("estimateProgress").asText());
         assertEquals("Peça não encontrada", current.path("estimateFailureReason").asText());
         assertEquals(1, state.inboxEventCount, "A falha de estoque deve ser registrada na inbox uma única vez");
+    }
+
+    @Then("a OS continua em diagnóstico e exibe o motivo da falta de peça")
+    public void orderStaysInDiagnosisWithReservationFailure() {
+        var current = status();
+        assertEquals("DIAGNOSIS", current.path("status").asText());
+        assertEquals("Estoque insuficiente", current.path("estimateFailureReason").asText());
+        assertEquals(1, state.inboxEventCount, "O cancelamento deve ser registrado uma única vez");
     }
 
     @Then("a OS é concluída com cancelamento por recusa")

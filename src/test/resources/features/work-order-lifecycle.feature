@@ -21,6 +21,11 @@ Funcionalidade: Fluxo assíncrono da ordem de serviço
     Quando o Billing informa que falta uma peça
     Então o orçamento fica marcado como falho
 
+  Cenário: Falta de peça na reserva mantém a OS em diagnóstico
+    Dado uma OS recém-aberta
+    Quando a oficina envia o orçamento e o Billing o cancela por falta de peça
+    Então a OS continua em diagnóstico e exibe o motivo da falta de peça
+
   Cenário: Cliente recusa o orçamento
     Dado uma OS com orçamento aguardando aprovação
     Quando o cliente recusa o orçamento
