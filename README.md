@@ -1,5 +1,98 @@
 # Oficina Mecânica — Sistema Integrado de Atendimento e Execução de Serviços
 
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=15SOAT-JVGG_oficina-app&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=15SOAT-JVGG_oficina-app)
+[![Cobertura](https://sonarcloud.io/api/project_badges/measure?project=15SOAT-JVGG_oficina-app&metric=coverage)](https://sonarcloud.io/summary/new_code?id=15SOAT-JVGG_oficina-app)
+
+## Fase 4: microsserviços e Saga
+
+O monólito foi dividido em três serviços independentes, cada um com repositório, banco, pipeline e deploy próprios. Este
+repositório é o **serviço de OS**.
+
+| Serviço | Responsabilidade | Banco |
+| --- | --- | --- |
+| [`oficina-app`](https://github.com/15SOAT-JVGG/oficina-app) (OS) | Ordem de serviço, histórico, clientes, veículos, equipe e login | PostgreSQL |
+| [`oficina-billing`](https://github.com/15SOAT-JVGG/oficina-billing) | Catálogo e preços, orçamento, decisão do cliente, cobrança e Mercado Pago | PostgreSQL |
+| [`oficina-execution`](https://github.com/15SOAT-JVGG/oficina-execution) | Estoque, reserva de peças, fila de execução e conclusão | DynamoDB (NoSQL) |
+
+```mermaid
+flowchart LR
+    client["Cliente e operação"] --> gateway["API Gateway"]
+    gateway -->|login por CPF| lambda["Lambda de autenticação<br/>Go"]
+    gateway --> os["OS"]
+    gateway --> billing["Billing"]
+    gateway --> execution["Execution"]
+    lambda -->|consulta privada| os
+    os --> pgos[("PostgreSQL do OS")]
+    billing --> pgbill[("PostgreSQL do Billing")]
+    execution --> dynamo[("DynamoDB")]
+    billing <--> mp["Mercado Pago"]
+    os & billing & execution -->|outbox| sns["SNS FIFO<br/>um tópico por serviço"]
+    sns --> sqs["SQS FIFO + DLQ<br/>por consumidor"]
+    sqs -->|inbox| os & billing & execution
+    os & billing & execution -.->|métricas, logs e traces| obs["Prometheus · Loki · Tempo<br/>Grafana"]
+```
+
+Nenhum serviço lê o banco de outro. As consultas do usuário entram por REST; a Saga anda por eventos.
+
+### Saga coreografada
+
+Escolhemos **coreografia**, sem orquestrador ([ADR-0008](docs/adr/0008-fronteiras-e-saga-da-fase-4.md)):
+
+- **O fluxo é curto e quase linear.** São três participantes, e cada passo tem um só dono. Um orquestrador seria mais um
+  serviço para implantar, e sua queda pararia todas as OS.
+- **Os serviços ficam desacoplados.** Cada um reage a fatos e publica fatos; com um deles fora do ar, as mensagens
+  esperam na fila.
+- **O custo é a visibilidade.** Sem coordenador, ninguém tem o estado completo por natureza. Compensamos com a projeção
+  do andamento no OS, com o `sagaId` em todos os eventos, logs e spans e com o painel da Saga no Grafana.
+
+```mermaid
+sequenceDiagram
+    actor C as Cliente
+    participant OS
+    participant B as Billing
+    participant E as Execution
+    OS->>B: work-order.opened
+    B->>OS: estimate.created
+    OS->>E: work-order.estimate-submission-requested
+    alt peças disponíveis
+        E->>B: parts.reserved
+        B->>C: e-mail com os links de decisão
+        B->>OS: estimate.sent-to-customer
+    else falta de peça
+        E->>B: parts.reservation-failed
+        B->>OS: estimate.cancelled
+        Note over OS: continua em DIAGNOSIS, com o motivo
+    end
+    alt cliente aprova
+        B->>E: estimate.approved
+        E->>OS: execution.enqueued
+        E->>B: execution.completed
+        E->>OS: execution.completed
+        B->>C: QR do Mercado Pago
+        B->>OS: billing.charge-issued
+        B->>OS: payment.confirmed ou payment.declined
+    else cliente recusa ou o prazo vence
+        B->>E: estimate.rejected ou estimate.expired
+        E->>OS: parts.released
+        Note over OS: OS cancelada, peças de volta ao estoque
+    end
+```
+
+Entrega e consistência: a alteração de estado e o evento de saída vão na mesma transação (outbox), cada consumidor
+descarta repetições pelo `eventId` (inbox), e uma mensagem que falha cinco vezes vai para a DLQ. Falha depois do início
+da execução não cancela a OS: ela fica marcada para revisão manual.
+
+### Evidências
+
+- Testes: [BDD do ciclo da OS](src/test/resources/features/work-order-lifecycle.feature) e
+  [Saga ponta a ponta](#saga-ponta-a-ponta) com os três serviços reais.
+- Cobertura publicada no SonarCloud: [OS](https://sonarcloud.io/component_measures?id=15SOAT-JVGG_oficina-app&metric=coverage),
+  [Billing](https://sonarcloud.io/component_measures?id=15SOAT-JVGG_oficina-billing&metric=coverage) e
+  [Execution](https://sonarcloud.io/component_measures?id=15SOAT-JVGG_oficina-execution&metric=coverage).
+- Pipelines: [CI](https://github.com/15SOAT-JVGG/oficina-app/actions/workflows/ci.yml) e
+  [deploy](https://github.com/15SOAT-JVGG/oficina-app/actions/workflows/deploy.yml).
+- [Contratos dos eventos](docs/events/v1/README.md) e [collection Postman](postman/README.md).
+
 ## Entrega da Fase 3
 
 - [Vídeo da Fase 3 — 13min29s](https://youtu.be/hgZPRw7hWeA).
@@ -13,9 +106,8 @@
 
 Back-end do sistema de uma oficina mecânica — 16SOAT, Tech Challenge. Construído com
 [Quarkus](https://quarkus.io/), aplica **Domain-Driven Design** sobre arquitetura hexagonal, expõe uma
-**API REST documentada (Swagger)** para ordens de serviço, clientes, veículos e equipe. O catálogo é
-propriedade do Billing, o estoque está migrando para Execution e a criação de orçamento foi iniciada
-por eventos assíncronos; as limitações desta transição estão documentadas abaixo.
+**API REST documentada (Swagger)** para ordens de serviço, clientes, veículos e equipe. O catálogo e o
+orçamento pertencem ao Billing; o estoque e a execução, ao Execution.
 
 A aplicação roda num **cluster EKS** com **Postgres gerenciado no RDS**, entrada pública pelo **API Gateway**, integração por **Load Balancer privado**,
 configuração em `ConfigMap`, credenciais em `Secret`, **escalabilidade automática** por consumo de CPU
@@ -26,13 +118,14 @@ descritos em [Repositórios e recursos de nuvem](#repositórios-e-recursos-de-nu
 Este README é sobre **arquitetura, infraestrutura e operação**. A
 referência da aplicação em si (funcionalidades, variáveis de configuração, autenticação, mapa de
 endpoints, ciclo de vida da OS, testes e build) está em **[docs/FASE-1.md](docs/FASE-1.md)**, que
-descreve a entrega-base da Fase 1. Para os contratos alterados na transição da #109, use esta seção,
-o [fluxo atual da OS](WORKORDER.md) e o OpenAPI gerado pela aplicação.
+descreve a entrega-base da Fase 1. Para os contratos da Fase 4, use a [Saga](#saga-coreografada), os
+[eventos do OS](#eventos-do-os), o [fluxo atual da OS](WORKORDER.md) e o OpenAPI gerado pela aplicação.
 
 ---
 
 ## Sumário
 
+- [Fase 4: microsserviços e Saga](#fase-4-microsserviços-e-saga)
 - [Objetivos desta fase](#objetivos-desta-fase)
 - [Arquitetura](#arquitetura)
   - [Componentes da aplicação](#componentes-da-aplicação)
@@ -70,7 +163,7 @@ o [fluxo atual da OS](WORKORDER.md) e o OpenAPI gerado pela aplicação.
 | Migrations      | Flyway                                                     |
 | Segurança       | SmallRye JWT (RS256) + RBAC                                |
 | Documentação    | SmallRye OpenAPI / Swagger UI                              |
-| Observabilidade | SmallRye Health · OpenTelemetry (desabilitado por default) |
+| Observabilidade | SmallRye Health · OpenTelemetry (desligado localmente, ligado no cluster) |
 | Testes          | JUnit 5, Mockito, REST-assured, Testcontainers             |
 | Container       | Docker (build multistage, runtime UBI9 non-root)           |
 | Orquestração    | Kubernetes 1.34 (Amazon EKS)                               |
@@ -81,8 +174,8 @@ o [fluxo atual da OS](WORKORDER.md) e o OpenAPI gerado pela aplicação.
 
 ## Arquitetura
 
-A arquitetura abaixo descreve a aplicação atual. A arquitetura alvo da Fase 4 está no
-[ADR-0008](docs/adr/0008-fronteiras-e-saga-da-fase-4.md) e será entregue progressivamente.
+Esta seção descreve o serviço de OS por dentro. A visão entre serviços está em
+[Fase 4](#fase-4-microsserviços-e-saga).
 
 ### Componentes da aplicação
 
@@ -108,7 +201,7 @@ flowchart LR
     banco[("PostgreSQL 16<br/>schema oficina_mecanica<br/>migrations Flyway")]
     eventos["SNS FIFO / SQS FIFO<br/>outbox e inbox"]
     billing["Billing<br/>catálogo e orçamento"]
-    execution["Execution<br/>estoque"]
+    execution["Execution<br/>estoque e execução"]
 
     operacao --> rest
     cliente --> rest
@@ -117,7 +210,7 @@ flowchart LR
     casos --> portas
     casos --> eventos
     eventos <--> billing
-    execution -. "integração pendente" .-> eventos
+    eventos <--> execution
     persistencia -. "implementa" .-> portas
     seguranca -. "implementa" .-> portas
     persistencia --> dominio
@@ -238,14 +331,17 @@ o Service público legado.
 
 ## Repositórios e recursos de nuvem
 
-O projeto é dividido em quatro repositórios, cada um com CI/CD e deploy automático por branch
+O projeto é dividido em sete repositórios, cada um com CI/CD e deploy automático por branch
 (`main` integra, `homolog` e `production` implantam):
 
 | Repositório | O que contém | Provisiona / entrega |
 | --- | --- | --- |
 | `oficina-app` (este) | API Quarkus, manifestos `k8s/`, scripts de entrega | Imagem no ECR e a aplicação nos namespaces `homolog` e `production` |
+| `oficina-billing` | Serviço de Billing | Imagem no ECR e o serviço nos dois namespaces |
+| `oficina-execution` | Serviço de Execution | Imagem no ECR e o serviço nos dois namespaces |
 | `oficina-infra-k8s` | Terraform do cluster | EKS `oficina`, node group `t3.medium` de 2 a 4 nós, ECR `oficina-app`, `metrics-server` |
 | `oficina-infra-db` | Terraform do banco | RDS PostgreSQL 16, um por ambiente (`oficina-homolog`, `oficina-production`), privado |
+| `oficina-infra-dynamo` | Terraform do DynamoDB | Tabelas do Execution, por ambiente |
 | `oficina-lambda-auth` | Autenticação por CPF e validação de JWT (Go) | Lambdas de login e Authorizer HTTP API |
 
 Criados fora do Terraform:
@@ -326,7 +422,8 @@ pelo link do e-mail de orçamento, e apaga tudo no final. Requer Docker, Python 
 python3 infra/e2e/saga.py               # --no-build reaproveita as imagens; --keep mantém o ambiente no ar
 ```
 
-Os cenários são: pagamento aprovado até a entrega, falta de peça, recusa do cliente e pagamento recusado. Cada um
+Os cenários são: pagamento aprovado até a entrega, falta de peça, recusa do cliente, queda do Execution no meio da
+Saga e pagamento recusado. Cada um
 exige filas consumidas e DLQs vazias. Antes deles, o teste confere se os filtros das filas no LocalStack são os
 mesmos do Terraform dos três serviços. Se algo falhar, os logs ficam em `target/e2e`.
 
@@ -606,7 +703,7 @@ nenhuma chave privada na imagem ou no repositório.
 | [ADR-0002](docs/adr/0002-deploy-no-cluster-via-kubeconfig-de-serviceaccount.md) | Por que o deploy autentica por `ServiceAccount` e não por credencial da AWS                                          |
 | [ADR-0003](docs/adr/0003-pipeline-dividida-entre-provisionamento-e-entrega.md)  | Por que provisionamento e entrega eram workflows separados (substituído pelo ADR-0007)                                                            |
 | [ADR-0007](docs/adr/0007-quatro-repositorios-com-deploy-por-branch-e-um-cluster-para-dois-ambientes.md) | Quatro repositórios, deploy por branch e um cluster para dois ambientes
-| [ADR-0008](docs/adr/0008-fronteiras-e-saga-da-fase-4.md) | Fronteiras, comunicação e contratos planejados para a Fase 4 |
+| [ADR-0008](docs/adr/0008-fronteiras-e-saga-da-fase-4.md) | Fronteiras, comunicação e contratos da Fase 4 |
 | [WORKORDER.md](WORKORDER.md)                                                    | Fluxo detalhado da Ordem de Serviço                                                                                  |
 | [docs/MODELO-RELACIONAL.md](docs/MODELO-RELACIONAL.md)                          | Modelo relacional do schema `oficina_mecanica`                                                                       |
 | [docs/RELATORIO-VULNERABILIDADES.md](docs/RELATORIO-VULNERABILIDADES.md)        | Relatório de segurança consolidado                                                                                   |
@@ -616,7 +713,7 @@ nenhuma chave privada na imagem ou no repositório.
 **Event Storming, Bounded Contexts, Linguagem Ubíqua e Modelo de Dados:** board no
 [Miro](https://miro.com/app/board/uXjVHbbU2eE=/?share_link_id=577612273301).
 
-### Integração de abertura OS → Billing (transição da issue #109)
+### Eventos do OS
 
 A abertura responde `201` com a OS e `estimate: null`, sem esperar o Billing. Quando há
 solicitação inicial, `estimateProgress` começa em `AGUARDANDO` e, após o resultado,
@@ -630,7 +727,7 @@ do Billing. Cliente, veículo e equipe continuam validados pelo OS.
 | `work-order.opened` | Billing | Criar orçamento quando houver itens | `estimate.created` ou `estimate.creation-failed` | Não aplicável nesta etapa |
 | `estimate.created` | OS | Registrar resultado na inbox e marcar projeção como criada | Nenhum | Não aplicável nesta etapa |
 | `estimate.creation-failed` | OS | Registrar resultado e motivo na projeção | Nenhum | Não aplicável nesta etapa |
-| `work-order.estimate-submission-requested` | Execution | Reservar peças do snapshot do orçamento | `parts.reserved` ou `estimate.cancelled` | Execution retenta falhas transitórias; falha persistente segue para DLQ |
+| `work-order.estimate-submission-requested` | Execution | Reservar peças do snapshot do orçamento | `parts.reserved` ou `parts.reservation-failed` | Execution retenta falhas transitórias; falha persistente segue para DLQ |
 | `parts.reserved` | OS e Billing | Registrar a reserva; OS aguarda o resultado do Billing | Nenhum | Inbox por `eventId` impede aplicação duplicada |
 | `estimate.cancelled` | OS | Registrar falha de reserva sem avançar o status da OS | Nenhum | Corrigir ou revisar a reserva no serviço dono |
 | `estimate.sent-to-customer` | OS | Marcar `WAITING_APPROVAL` após reserva confirmada | Nenhum | Inbox e causa vinculada à reserva |
@@ -643,40 +740,33 @@ do Billing. Cliente, veículo e equipe continuam validados pelo OS.
 | `payment.confirmed` | OS | Registrar pagamento confirmado e permitir entrega | Nenhum | Inbox e correlação com a cobrança emitida |
 | `payment.declined` | OS | Registrar pagamento recusado e manter a entrega bloqueada | Nenhum | A OS continua concluída e na fila operacional; não há nova cobrança automática |
 
-Os [schemas e exemplos](docs/events/v1/README.md) foram validados em conjunto localmente em
-05/12/2026 sobre os SHAs dos PRs #121 e #3; a evidência reproduzível está em
-[`docs/validation/issue-109-local.md`](docs/validation/issue-109-local.md). O smoke também encontrou
-e corrigiu a ausência dos schemas na imagem Docker do OS. A validação usa LocalStack e não atesta
-provisionamento AWS ou deploy. Os PRs permanecem abertos, e o gate SonarCloud do Billing segue
-pendente por cobertura de código novo abaixo de 80%.
+Os contratos estão em [schemas e exemplos](docs/events/v1/README.md).
 
 O Compose lê o checkout do Billing em `../oficina-billing` por padrão; `BILLING_SOURCE` altera
 esse caminho, e `EXECUTION_SOURCE` faz o mesmo para o Execution. Há um PostgreSQL para cada serviço, LocalStack para SNS/SQS e um gateway em
-`http://localhost:8080`. O gateway encaminha `/admin/services`, `/admin/parts` e as rotas de decisão
-pública, do cliente e administrativas ao Billing; o tracking público permanece no OS.
-`GET /admin/parts/low-stock` e `PATCH /admin/parts/{id}/stock` são encaminhados ao OS,
-que verifica autorização e responde `503` com `LEGACY_FLOW_UNAVAILABLE` enquanto o estoque não é
-integrado. O consumidor e o publicador do OS recebem configuração local via Compose; para execução
+`http://localhost:8080`, que imita as rotas do API Gateway:
+
+| Rota | Serviço |
+| --- | --- |
+| `/admin/services`, `/admin/parts` e decisões de orçamento | Billing |
+| `/admin/parts/{id}/stock`, `/v1/execution/queue`, `/v1/work-orders/{id}/services` e `/v1/work-orders/{id}/close` | Execution |
+| demais rotas, inclusive o acompanhamento público | OS |
+
+O consumidor e o publicador do OS recebem configuração local via Compose; para execução
 fora dele, configure `APP_EVENTS_SNS_TOPIC_ARN`, `APP_EVENTS_SNS_ENDPOINT`,
 `APP_EVENTS_SQS_QUEUE_URL`, `APP_EVENTS_SQS_ENDPOINT` e `APP_EVENTS_AWS_REGION`, além das
 credenciais AWS apropriadas ao ambiente. Sem os endereços, os workers permanecem desativados.
 
-Durante a transição, o OS responde `503` com `LEGACY_FLOW_UNAVAILABLE` nas operações que
-dependem do orçamento e estoque locais:
-
-- `POST /v1/work-orders/{id}/services` e `PATCH /v1/work-orders/{id}/close`;
-- `PATCH /v1/work-orders/{id}/status` para `WAITING_APPROVAL`, `IN_PROGRESS`, `COMPLETED` e `DELIVERED`;
-- `GET /admin/parts/low-stock` e `PATCH /admin/parts/{id}/stock`.
+`GET /admin/parts/low-stock` não tem substituto e responde `503` com `LEGACY_FLOW_UNAVAILABLE`. O mesmo vale para
+`PATCH /v1/work-orders/{id}/status` com `WAITING_APPROVAL` ou `IN_PROGRESS`: só um evento da Saga leva a OS a esses
+status.
 
 As rotas `PATCH /v1/work-orders/{id}/estimate/{estimateId}/approve|reject`,
 `PATCH /v1/me/work-orders/{id}/estimate/{estimateId}/approve|reject` e
 `POST /v1/public/work-orders/estimate-decisions/{token}` são mantidas pelo gateway e encaminhadas ao Billing.
 O serviço OS não anuncia nem implementa endpoints de decisão.
 
-A abertura, as consultas e a transição para `DIAGNOSIS` permanecem disponíveis. Os bloqueios
-administrativos e do cliente respeitam a autorização; a decisão por link permanece pública.
-
-### Integração OS → Execution → Billing (issue #110)
+### Envio do orçamento
 
 Em `DIAGNOSIS`, `POST /v1/work-orders/{id}/estimate` aceita a solicitação com `202` quando o Billing
 já criou o orçamento. A OS não recebe preços nem IDs de peça do cliente: publica
@@ -693,7 +783,4 @@ Os schemas v1, incluindo a solicitação e os resultados, estão em [`docs/event
 
 O código e as rotas administrativas locais de catálogo foram removidos. A migration
 `V5__remove_local_catalog.sql` elimina as tabelas `parts` e `service_item`, remove as FKs que as
-referenciam e preserva os IDs históricos nos registros de orçamento antigos. A validação local da
-#109 cobre abertura, orçamento assíncrono e snapshot; o merge e o gate de cobertura do Billing seguem
-pendentes. As operações legadas listadas acima continuam indisponíveis enquanto os fluxos de
-orçamento real e estoque não forem integrados.
+referenciam e preserva os IDs históricos nos registros de orçamento antigos.
