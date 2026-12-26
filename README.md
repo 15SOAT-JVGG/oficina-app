@@ -643,12 +643,12 @@ do Billing. Cliente, veículo e equipe continuam validados pelo OS.
 | `payment.confirmed` | OS | Registrar pagamento confirmado e permitir entrega | Nenhum | Inbox e correlação com a cobrança emitida |
 | `payment.declined` | OS | Registrar pagamento recusado e manter a entrega bloqueada | Nenhum | A OS continua concluída e na fila operacional; não há nova cobrança automática |
 
-Os [schemas e exemplos](docs/events/v1/README.md) foram validados em conjunto localmente em
-05/12/2026 sobre os SHAs dos PRs #121 e #3; a evidência reproduzível está em
-[`docs/validation/issue-109-local.md`](docs/validation/issue-109-local.md). O smoke também encontrou
-e corrigiu a ausência dos schemas na imagem Docker do OS. A validação usa LocalStack e não atesta
-provisionamento AWS ou deploy. Os PRs permanecem abertos, e o gate SonarCloud do Billing segue
-pendente por cobertura de código novo abaixo de 80%.
+Os [schemas e exemplos](docs/events/v1/README.md) são validados pelos testes de contrato nos dois
+repositórios, e os testes de integração cobrem Postgres e SNS/SQS via LocalStack. A implementação foi
+integrada em [oficina-app#121](https://github.com/15SOAT-JVGG/oficina-app/pull/121) e
+[oficina-billing#3](https://github.com/15SOAT-JVGG/oficina-billing/pull/3), ambos com checks e gate
+SonarCloud aprovados. Essas evidências cobrem código e execução local; não atestam provisionamento
+AWS nem deploy.
 
 O Compose lê o checkout do Billing em `../oficina-billing` por padrão; `BILLING_SOURCE` altera
 esse caminho, e `EXECUTION_SOURCE` faz o mesmo para o Execution. Há um PostgreSQL para cada serviço, LocalStack para SNS/SQS e um gateway em
