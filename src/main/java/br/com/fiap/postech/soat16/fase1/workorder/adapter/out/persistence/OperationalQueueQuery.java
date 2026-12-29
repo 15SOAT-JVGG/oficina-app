@@ -12,7 +12,7 @@ final class OperationalQueueQuery {
     private static final String COUNT_QUERY = "SELECT workOrder.id FROM WorkOrder workOrder "
             + "LEFT JOIN workOrder.paymentProjection payment WHERE (workOrder.status in ?1 OR "
             + "(workOrder.status = " + WorkOrderStatus.class.getName() + ".COMPLETED AND "
-            + "workOrder.cancelledAt IS NULL AND payment.paymentStatus = ?2))";
+            + "workOrder.cancelledAt IS NULL AND payment.paymentStatus in ?2))";
 
     private OperationalQueueQuery() {
     }
@@ -26,14 +26,14 @@ final class OperationalQueueQuery {
     }
 
     /**
-     * O CASE reproduz a ordem dos status da fila; OS concluídas aguardando pagamento ficam no topo.
+     * O CASE reproduz a ordem dos status da fila; OS concluídas com pagamento pendente ou recusado ficam no topo.
      * O desempate usa a data de abertura e o id para manter paginação estável.
      */
     private static String buildPageQuery() {
         var query = new StringBuilder("SELECT workOrder FROM WorkOrder workOrder LEFT JOIN ")
                 .append("workOrder.paymentProjection payment WHERE (workOrder.status in ?1 ")
                 .append("OR (workOrder.status = ").append(WorkOrderStatus.class.getName())
-                .append(".COMPLETED AND workOrder.cancelledAt IS NULL AND payment.paymentStatus = ?2)) ")
+                .append(".COMPLETED AND workOrder.cancelledAt IS NULL AND payment.paymentStatus in ?2)) ")
                 .append("ORDER BY CASE WHEN workOrder.status = ").append(WorkOrderStatus.class.getName())
                 .append(".COMPLETED THEN -1 ");
         List<WorkOrderStatus> queue = WorkOrderStatus.operationalQueue();

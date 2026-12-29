@@ -33,6 +33,18 @@ public class WorkOrderBusinessMetrics {
             from transitions where next_at is not null
                 and new_status in ('DIAGNOSIS', 'IN_PROGRESS', 'COMPLETED')
             group by new_status
+            union all
+            select 'waiting_customer', count(*)::double precision
+            from oficina_mecanica.work_order where status = 'WAITING_APPROVAL' and cancelled_at is null
+            union all
+            select 'waiting_payment', count(*)::double precision
+            from oficina_mecanica.work_order_payment_projection where payment_status = 'PENDING'
+            union all
+            select 'payment_declined', count(*)::double precision
+            from oficina_mecanica.work_order_payment_projection where payment_status = 'DECLINED'
+            union all
+            select 'manual_review', count(*)::double precision
+            from oficina_mecanica.work_order where manual_review_at is not null
             """;
 
     private final PgPool pool;
@@ -52,6 +64,13 @@ public class WorkOrderBusinessMetrics {
                     data -> data.getOrDefault(stage, Double.NaN))
                     .tag("stage", stage)
                     .description("Mean completed stage duration; cancelled orders excluded")
+                    .register(registry);
+        }
+        // Espera legítima (cliente, pagamento) e falha técnica (revisão manual) são estados distintos.
+        for (String state : new String[]{"waiting_customer", "waiting_payment", "payment_declined", "manual_review"}) {
+            Gauge.builder("workshop.saga.orders", values, data -> data.getOrDefault(state, Double.NaN))
+                    .tag("state", state)
+                    .description("Work orders by Saga state, as projected by the OS")
                     .register(registry);
         }
     }

@@ -41,6 +41,7 @@ import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.Vehicle;
 import br.com.fiap.postech.soat16.fase1.vehicle.domain.model.enums.VehicleType;
 import br.com.fiap.postech.soat16.fase1.workorder.application.WorkOrderService;
 
+import io.opentelemetry.api.OpenTelemetry;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -112,7 +113,8 @@ class WorkOrderAsyncFlowIT {
                 transport.topicArn = Optional.of("arn:aws:sns:us-east-1:000000000000:os-events.fifo");
                 transport.client = SnsAsyncClient.builder().endpointOverride(endpoint).region(Region.US_EAST_1)
                         .credentialsProvider(credentials).build();
-                var consumer = new SqsEstimateConsumer(decoder, journal, workOrderService);
+                var consumer = new SqsEstimateConsumer(decoder, journal, workOrderService,
+                        new EventTracing(OpenTelemetry.noop()));
                 String billingQueue = sqs.getQueueUrl(builder -> builder.queueName("billing-events.fifo")).queueUrl();
                 String osQueue = sqs.getQueueUrl(builder -> builder.queueName("os-events.fifo")).queueUrl();
                 consumer.queueUrl = Optional.of(osQueue);

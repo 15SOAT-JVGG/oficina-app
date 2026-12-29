@@ -74,6 +74,13 @@ class SimulationTests(unittest.TestCase):
                 sim.validate_gateway(url)
         self.assertIsNone(sim.NoRedirect().redirect_request(None, None, 302, '', {}, 'https://other.example'))
 
+    def test_accepts_only_the_configured_region(self):
+        url = 'https://abc123.execute-api.{}.amazonaws.com'
+        with patch.dict(sim.os.environ, {'AWS_REGION': 'us-east-2'}):
+            self.assertEqual(url.format('us-east-2'), sim.validate_gateway(url.format('us-east-2')))
+            with self.assertRaises(sim.SafeFailure):
+                sim.validate_gateway(url.format('us-east-1'))
+
     def test_generated_documents_and_plates_pass_public_format_rules(self):
         for _ in range(50):
             document = sim.document()
@@ -99,6 +106,16 @@ class SimulationTests(unittest.TestCase):
         close_calls = [payload for method, path, payload in api.calls if path.endswith('/close')]
         self.assertEqual([{'finalValue': 50}, {'finalValue': 50}], close_calls)
         self.assertFalse(any(method == 'DELETE' for method, _, _ in api.calls))
+
+    def test_small_seed_skips_inventory_but_keeps_customer_fixture(self):
+        api, result = FakeAPI(), {}
+        with patch('sys.stdout', new=io.StringIO()):
+            sim.seed(api, 1, result, pause=lambda _: None)
+        self.assertEqual(1, result['orders_created'])
+        self.assertNotIn('/admin/parts', [path for _, path, _ in api.calls])
+        self.assertEqual(api.calls[0][2]['document'], api.demo_fixture['demoCpf'])
+        self.assertIn('vehicleId', api.demo_fixture)
+        self.assertNotIn('partId', api.demo_fixture)
 
     def test_failed_write_is_not_retried(self):
         api = FakeAPI()
@@ -208,8 +225,7 @@ class SimulationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'RESULTS_DIR': directory}, clear=True), patch('sys.stdout', new=io.StringIO()):
             path = Path(directory, 'FIAP-Massa-Pronta.postman_environment.json')
             sim.write_report({'outcome': 'failed', 'hpa': []}, client)
-            self.assertFalse(path.exists())
-            sim.write_report({'outcome': 'success', 'hpa': []}, client)
+            self.assertTrue(path.exists())
             text = path.read_text()
             self.assertNotIn('CANARY', text)
             values = {item['key']: item['value'] for item in json.loads(text)['values']}

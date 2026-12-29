@@ -9,10 +9,22 @@ Funcionalidade: Fluxo assíncrono da ordem de serviço
     E o Billing emite a cobrança e confirma o pagamento
     Então a OS fica entregue com pagamento confirmado
 
+  Cenário: Pagamento recusado mantém a OS concluída e bloqueia a entrega
+    Dado uma OS recém-aberta
+    Quando o Billing cria o orçamento e reserva as peças
+    E o cliente aprova e a execução termina
+    E o Billing emite a cobrança e informa que o pagamento foi recusado
+    Então a OS continua concluída com pagamento recusado e a entrega bloqueada
+
   Cenário: Orçamento recusado por peça indisponível
     Dado uma OS recém-aberta
     Quando o Billing informa que falta uma peça
     Então o orçamento fica marcado como falho
+
+  Cenário: Falta de peça na reserva mantém a OS em diagnóstico
+    Dado uma OS recém-aberta
+    Quando a oficina envia o orçamento e o Billing o cancela por falta de peça
+    Então a OS continua em diagnóstico e exibe o motivo da falta de peça
 
   Cenário: Cliente recusa o orçamento
     Dado uma OS com orçamento aguardando aprovação

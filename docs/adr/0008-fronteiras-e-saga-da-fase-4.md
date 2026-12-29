@@ -1,6 +1,6 @@
 # Fronteiras e Saga da Fase 4
 
-**Estado:** decisão para a Fase 4; implementação progressiva, não uma descrição do que já está em produção. Base: [spec #106](https://github.com/15SOAT-JVGG/oficina-app/issues/106) e correção na [#93](https://github.com/15SOAT-JVGG/oficina-app/issues/93). Esta decisão complementa e substitui parcialmente os ADRs [0004](0004-ciclo-canonico-da-ordem-de-servico.md), [0005](0005-reserva-de-estoque-e-decisao-do-cliente-por-link-assinado.md) e [0007](0007-quatro-repositorios-com-deploy-por-branch-e-um-cluster-para-dois-ambientes.md) para a Fase 4; eles registram o comportamento e as decisões anteriores.
+**Estado:** aceito e implementado nos três serviços; falta a validação na AWS. Base: [spec #106](https://github.com/15SOAT-JVGG/oficina-app/issues/106) e correção na [#93](https://github.com/15SOAT-JVGG/oficina-app/issues/93). Esta decisão complementa e substitui parcialmente os ADRs [0004](0004-ciclo-canonico-da-ordem-de-servico.md), [0005](0005-reserva-de-estoque-e-decisao-do-cliente-por-link-assinado.md) e [0007](0007-quatro-repositorios-com-deploy-por-branch-e-um-cluster-para-dois-ambientes.md) para a Fase 4; eles registram o comportamento e as decisões anteriores.
 
 ## Propriedade e comunicação
 

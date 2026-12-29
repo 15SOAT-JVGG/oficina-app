@@ -21,7 +21,7 @@ class OperationalQueueQueryTest {
         assertTrue(query.contains("workOrder.status in ?1"));
         assertTrue(query.contains("workOrder.status = " + WorkOrderStatus.class.getName()
                 + ".COMPLETED AND workOrder.cancelledAt IS NULL"));
-        assertTrue(query.contains("payment.paymentStatus = ?2"));
+        assertTrue(query.contains("payment.paymentStatus in ?2"));
         assertTrue(query.contains(STATUS_PREFIX + "COMPLETED THEN -1"));
     }
 
@@ -51,6 +51,6 @@ class OperationalQueueQueryTest {
         assertTrue(query.contains("workOrder.status in ?1"));
         assertTrue(query.contains("workOrder.status = " + WorkOrderStatus.class.getName()
                 + ".COMPLETED AND workOrder.cancelledAt IS NULL"));
-        assertTrue(query.contains("payment.paymentStatus = ?2"));
+        assertTrue(query.contains("payment.paymentStatus in ?2"));
     }
 }

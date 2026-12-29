@@ -2,6 +2,7 @@ package br.com.fiap.postech.soat16.fase1.workorder.adapter.out.integration;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.net.URI;
 import java.time.Duration;
@@ -109,7 +110,8 @@ public class WorkOrderLifecycleSteps {
                 .put("reservationId", state.estimateId.toString());
         send(reserved);
         var sentToCustomer = event("estimate.sent-to-customer", UUID.randomUUID(), state.reservedEventId);
-        sentToCustomer.putObject("data").put("estimateId", state.estimateId.toString());
+        sentToCustomer.putObject("data").put("estimateId", state.estimateId.toString())
+                .put("decisionExpiresAt", Instant.now().plus(Duration.ofDays(7)).toString());
         state.approvalEventId = UUID.fromString(sentToCustomer.path("eventId").asText());
         send(sentToCustomer);
     }
@@ -142,12 +144,41 @@ public class WorkOrderLifecycleSteps {
                 .patch(WORK_ORDERS_PATH + "/" + state.workOrderId + "/status").then().statusCode(200);
     }
 
+    @When("o Billing emite a cobrança e informa que o pagamento foi recusado")
+    public void billingIssuesChargeAndReportsDeclinedPayment() throws Exception {
+        var charge = event("billing.charge-issued", UUID.randomUUID(), state.completionEventId);
+        UUID chargeId = UUID.randomUUID();
+        charge.putObject("data").put("estimateId", state.estimateId.toString()).put("chargeId", chargeId.toString())
+                .put("amount", 120.00).put("currency", "BRL");
+        send(charge);
+        state.resultEventId = UUID.randomUUID();
+        var declined = event("payment.declined", state.resultEventId, UUID.fromString(charge.path("eventId").asText()));
+        declined.putObject("data").put("estimateId", state.estimateId.toString()).put("chargeId", chargeId.toString())
+                .put("amount", 120.00).put("currency", "BRL");
+        send(declined);
+        send(declined);
+        state.inboxEventCount = countInbox(state.resultEventId);
+    }
+
     @When("o Billing informa que falta uma peça")
     public void billingReportsMissingPart() throws Exception {
         var failure = event("estimate.creation-failed", UUID.randomUUID(), state.openingEventId);
         state.resultEventId = UUID.fromString(failure.path("eventId").asText());
         failure.putObject("data").put("code", "PART_NOT_FOUND").put("message", "Peça não encontrada");
         send(failure);
+        state.inboxEventCount = countInbox(state.resultEventId);
+    }
+
+    @When("a oficina envia o orçamento e o Billing o cancela por falta de peça")
+    public void billingCancelsEstimateAfterFailedReservation() throws Exception {
+        createEstimate();
+        submitEstimateForReservation();
+        // A causa é o parts.reservation-failed do Execution, que a OS não recebe.
+        var cancelled = event("estimate.cancelled", UUID.randomUUID(), UUID.randomUUID());
+        state.resultEventId = UUID.fromString(cancelled.path("eventId").asText());
+        cancelled.putObject("data").put("estimateId", state.estimateId.toString())
+                .put("code", "INSUFFICIENT_PART_STOCK").put("reason", "Estoque insuficiente");
+        send(cancelled);
         state.inboxEventCount = countInbox(state.resultEventId);
     }
 
@@ -199,12 +230,31 @@ public class WorkOrderLifecycleSteps {
         assertEquals("CONFIRMED", current.path("paymentStatus").asText());
     }
 
+    @Then("a OS continua concluída com pagamento recusado e a entrega bloqueada")
+    public void workOrderKeepsDeclinedPaymentAndBlocksDelivery() {
+        var current = status();
+        assertEquals("COMPLETED", current.path("status").asText());
+        assertEquals("DECLINED", current.path("paymentStatus").asText());
+        assertFalse(current.hasNonNull("cancellationReason"));
+        assertEquals(1, state.inboxEventCount, "A recusa do pagamento deve ser registrada uma única vez");
+        given().auth().oauth2(state.token).contentType("application/json").body("{\"status\":\"DELIVERED\"}")
+                .patch(WORK_ORDERS_PATH + "/" + state.workOrderId + "/status").then().statusCode(422);
+    }
+
     @Then("o orçamento fica marcado como falho")
     public void estimateIsFailed() {
         var current = status();
         assertEquals("FALHOU", current.path("estimateProgress").asText());
         assertEquals("Peça não encontrada", current.path("estimateFailureReason").asText());
         assertEquals(1, state.inboxEventCount, "A falha de estoque deve ser registrada na inbox uma única vez");
+    }
+
+    @Then("a OS continua em diagnóstico e exibe o motivo da falta de peça")
+    public void orderStaysInDiagnosisWithReservationFailure() {
+        var current = status();
+        assertEquals("DIAGNOSIS", current.path("status").asText());
+        assertEquals("Estoque insuficiente", current.path("estimateFailureReason").asText());
+        assertEquals(1, state.inboxEventCount, "O cancelamento deve ser registrado uma única vez");
     }
 
     @Then("a OS é concluída com cancelamento por recusa")

@@ -163,8 +163,7 @@ class WorkOrderRepositoryIT {
                     .findFirst().orElseThrow().getPaymentStatus());
             assertTrue(page.stream().allMatch(order -> WorkOrderStatus.operationalQueue().contains(order.getStatus())
                     || order.getStatus() == WorkOrderStatus.COMPLETED
-                            && order.getPaymentStatus()
-                                    == br.com.fiap.postech.soat16.fase1.workorder.domain.model.enums.PaymentStatus.PENDING
+                            && List.of(PaymentStatus.PENDING, PaymentStatus.DECLINED).contains(order.getPaymentStatus())
                             && !order.wasCancelled()));
         }
 
@@ -200,6 +199,22 @@ class WorkOrderRepositoryIT {
             return inTransaction(() -> repository.findOperationalQueuePage(page, size)).stream()
                     .map(WorkOrder::getId)
                     .toList();
+        }
+
+        @Test
+        @DisplayName("mantém na fila a OS concluída com pagamento recusado")
+        void keepsCompletedOrdersWithDeclinedPayment() {
+            WorkOrder order = seedAwaitingPayment();
+            inTransaction(() -> Panache.getSession().flatMap(session -> session.createNativeQuery("""
+                    UPDATE oficina_mecanica.work_order_payment_projection
+                    SET payment_status = 'DECLINED', charge_id = gen_random_uuid(),
+                        charge_issued_event_id = gen_random_uuid(), charge_amount = 10, charge_currency = 'BRL'
+                    WHERE work_order_id = :id
+                    """).setParameter("id", order.getId()).executeUpdate()));
+
+            List<WorkOrder> page = inTransaction(() -> repository.findOperationalQueuePage(0, 1000));
+
+            assertEquals(PaymentStatus.DECLINED, page.get(indexOf(page, order.getId())).getPaymentStatus());
         }
 
         @Test

@@ -11,6 +11,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import br.com.fiap.postech.soat16.fase1.workorder.application.WorkOrderService;
 
+import io.opentelemetry.api.OpenTelemetry;
 import io.quarkus.logging.Log;
 import io.quarkus.scheduler.Scheduled;
 import io.smallrye.mutiny.Uni;
@@ -27,18 +28,20 @@ public class SqsEstimateConsumer {
     private final EstimateResultDecoder decoder;
     private final EstimateResultJournal journal;
     private final WorkOrderService workOrderService;
+    private final EventTracing tracing;
 
     @Inject
     SqsEstimateConsumer(EstimateResultDecoder decoder, EstimateResultJournal journal,
-            WorkOrderService workOrderService) {
+            WorkOrderService workOrderService, EventTracing tracing) {
         this.decoder = decoder;
         this.journal = journal;
         this.workOrderService = workOrderService;
+        this.tracing = tracing;
     }
 
     /** Compatibility constructor for focused consumer tests of the Billing estimate results. */
     SqsEstimateConsumer(EstimateResultDecoder decoder, EstimateResultJournal journal) {
-        this(decoder, journal, null);
+        this(decoder, journal, null, new EventTracing(OpenTelemetry.noop()));
     }
 
     @ConfigProperty(name = "app.events.sqs.queue-url")
@@ -71,7 +74,12 @@ public class SqsEstimateConsumer {
                         return Uni.createFrom().voidItem();
                     }
                     var message = response.messages().getFirst();
-                    return Uni.createFrom().deferred(() -> handle(message.body()))
+                    var traceparent = message.messageAttributes().get("traceparent");
+                    var span = tracing.startConsumer(message.body(),
+                            traceparent == null ? null : traceparent.stringValue());
+                    return Uni.createFrom().deferred(() -> handle(message.body()).replaceWithVoid())
+                            .onTermination().invoke((ignored, failure, cancelled) ->
+                                    tracing.end(span, message.body(), failure))
                             .chain(() -> Uni.createFrom().completionStage(() -> client().deleteMessage(
                                     DeleteMessageRequest.builder().queueUrl(queue)
                                             .receiptHandle(message.receiptHandle()).build())))
