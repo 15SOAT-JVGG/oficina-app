@@ -74,6 +74,13 @@ class SimulationTests(unittest.TestCase):
                 sim.validate_gateway(url)
         self.assertIsNone(sim.NoRedirect().redirect_request(None, None, 302, '', {}, 'https://other.example'))
 
+    def test_accepts_only_the_configured_region(self):
+        url = 'https://abc123.execute-api.{}.amazonaws.com'
+        with patch.dict(sim.os.environ, {'AWS_REGION': 'us-east-2'}):
+            self.assertEqual(url.format('us-east-2'), sim.validate_gateway(url.format('us-east-2')))
+            with self.assertRaises(sim.SafeFailure):
+                sim.validate_gateway(url.format('us-east-1'))
+
     def test_generated_documents_and_plates_pass_public_format_rules(self):
         for _ in range(50):
             document = sim.document()

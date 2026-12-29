@@ -53,7 +53,7 @@ CLUSTER_CA="$(kubectl config view --raw --minify -o jsonpath='{.clusters[0].clus
 if [[ -z "$CLUSTER_SERVER" || -z "$CLUSTER_CA" ]]; then
     echo "O kubeconfig atual não descreve um cluster com endereço e CA." >&2
     echo "Grave o acesso ao cluster antes de rodar:" >&2
-    echo "  aws eks update-kubeconfig --name oficina --region us-east-1" >&2
+    echo "  aws eks update-kubeconfig --name oficina --region <região>" >&2
     exit 1
 fi
 

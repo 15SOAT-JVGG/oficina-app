@@ -220,6 +220,8 @@ jobs:
       POSTGRES_DB: ${{ needs.resolve_config.outputs.db_name }}
       APP_PUBLIC_BASE_URL: ${{ needs.resolve_config.outputs.gateway_url }}
       JWT_ISSUER: ${{ needs.resolve_config.outputs.jwt_issuer }}
+      AWS_ACCOUNT_ID: ${{ needs.resolve_config.outputs.account_id }}
+      ENVIRONMENT: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
