@@ -378,12 +378,12 @@ jobs:
   reconcile_gateway:
     name: Reconcilia API Gateway (${{ github.ref_name }})
     needs: [publish_upstream, resolve_config]
-    uses: 15SOAT-JVGG/oficina-infra-k8s/.github/workflows/reconcile.yml@460a3f5de2c514c9916b6e0f0cb3be96e34e2f7d
+    uses: 15SOAT-JVGG/oficina-infra-k8s/.github/workflows/reconcile.yml@478af2c3f582a55ad13bd83a9aa8c73c71f80576
     with:
       environment: ${{ github.ref_name }}
       source_kind: app
       source_sha: ${{ github.sha }}
-      infra_ref: 460a3f5de2c514c9916b6e0f0cb3be96e34e2f7d
+      infra_ref: 478af2c3f582a55ad13bd83a9aa8c73c71f80576
       aws_region: ${{ needs.resolve_config.outputs.aws_region }}
       tf_state_bucket: ${{ needs.resolve_config.outputs.tf_state_bucket }}
       jwt_issuer: ${{ vars.JWT_ISSUER || 'oficina-api' }}
