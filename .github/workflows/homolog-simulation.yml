@@ -84,6 +84,7 @@ jobs:
         id: target
         env:
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          EXPECTED_AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
           APP_PUBLIC_BASE_URL: ${{ vars.APP_PUBLIC_BASE_URL }}
           KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG_B64 }}
         run: |
@@ -94,9 +95,9 @@ jobs:
           echo "RESULTS_DIR=$RUNNER_TEMP/simulation-public" >> "$GITHUB_ENV"
           [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" && -n "$AWS_SESSION_TOKEN" ]]
           [[ -n "$APP_SEED_ADMIN_PASSWORD" ]]
-          [[ "$AWS_REGION" == us-east-1 ]]
           account_id="$(aws sts get-caller-identity --query Account --output text)"
-          [[ "$account_id" == 630266487412 ]] || { echo 'Conta AWS inesperada.' >&2; exit 1; }
+          [[ -n "$EXPECTED_AWS_ACCOUNT_ID" ]] || { echo 'Variable AWS_ACCOUNT_ID ausente.' >&2; exit 1; }
+          [[ "$account_id" == "$EXPECTED_AWS_ACCOUNT_ID" ]] || { echo 'Conta AWS inesperada.' >&2; exit 1; }
           endpoint="$APP_PUBLIC_BASE_URL"
           if [[ -z "$endpoint" ]]; then
             [[ -n "$TF_STATE_BUCKET" ]] || { echo 'Variable TF_STATE_BUCKET ausente.' >&2; exit 1; }
@@ -104,7 +105,7 @@ jobs:
             aws s3 cp "s3://$TF_STATE_BUCKET/oficina-infra-k8s/terraform.tfstate" "$state_file" --only-show-errors
             endpoint="$(jq -er '.outputs.api_gateway_urls.value.homolog' "$state_file")"
           fi
-          [[ "$endpoint" =~ ^https://[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com$ ]]
+          [[ "$endpoint" =~ ^https://[a-z0-9]+\.execute-api\."$AWS_REGION"\.amazonaws\.com$ ]]
           echo "GATEWAY_URL=$endpoint" >> "$GITHUB_ENV"
           if [[ -n "$KUBE_CONFIG_B64" ]]; then
             (umask 077 && base64 --decode <<<"$KUBE_CONFIG_B64" > "$KUBECONFIG")

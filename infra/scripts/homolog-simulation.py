@@ -47,10 +47,11 @@ class Settings:
 
 
 def validate_gateway(url):
+    region = re.escape(os.environ.get('AWS_REGION') or 'us-east-1')
     parsed = urllib.parse.urlsplit(url)
     if (parsed.scheme != 'https' or parsed.username or parsed.password or parsed.port
             or parsed.path not in ('', '/') or parsed.query or parsed.fragment
-            or not re.fullmatch(r'[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com', parsed.hostname or '')):
+            or not re.fullmatch(rf'[a-z0-9]+\.execute-api\.{region}\.amazonaws\.com', parsed.hostname or '')):
         raise SafeFailure('Use the verified homolog HTTP API endpoint.')
     return url.rstrip('/')
 

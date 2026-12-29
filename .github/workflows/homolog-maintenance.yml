@@ -26,7 +26,8 @@ jobs:
     timeout-minutes: 10
     environment: homolog
     env:
-      AWS_REGION: us-east-1
+      AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+      EXPECTED_AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
       AWS_ACCESS_KEY_ID: ${{ secrets.HOMOLOG_AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.HOMOLOG_AWS_SECRET_ACCESS_KEY }}
       AWS_SESSION_TOKEN: ${{ secrets.HOMOLOG_AWS_SESSION_TOKEN }}
@@ -46,7 +47,8 @@ jobs:
           module = runpy.run_path('infra/scripts/maintenance/database.py')
           module['validate'](os.environ['MAINTENANCE_OPERATION'], os.environ['SEED_BATCH'], os.environ['DELETE_CONFIRMATION'])
           PY
-          [[ "$(aws sts get-caller-identity --query Account --output text)" == 630266487412 ]]
+          [[ -n "$EXPECTED_AWS_ACCOUNT_ID" ]] || { echo 'Variable AWS_ACCOUNT_ID ausente.' >&2; exit 1; }
+          [[ "$(aws sts get-caller-identity --query Account --output text)" == "$EXPECTED_AWS_ACCOUNT_ID" ]]
       - uses: azure/setup-kubectl@c0c8b32d33a5244f1e5947304550403b63930415 # v4
         with:
           version: v1.34.0
@@ -58,7 +60,7 @@ jobs:
           aws eks update-kubeconfig --name oficina --region "$AWS_REGION" >/dev/null
           kubectl rollout status deployment/oficina-mecanica --namespace homolog --timeout=90s
           endpoint="$(aws apigatewayv2 get-apis --query "Items[?Name=='oficina-homolog'].ApiEndpoint | [0]" --output text)"
-          [[ "$endpoint" =~ ^https://[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com$ ]]
+          [[ "$endpoint" =~ ^https://[a-z0-9]+\.execute-api\."$AWS_REGION"\.amazonaws\.com$ ]]
           echo "GATEWAY_URL=$endpoint" >> "$GITHUB_ENV"
       - name: Execute bounded maintenance and verify
         run: python3 infra/scripts/maintenance/run.py
