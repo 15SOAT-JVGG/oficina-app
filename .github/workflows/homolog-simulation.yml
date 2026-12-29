@@ -82,6 +82,11 @@ jobs:
           version: v1.34.0
       - name: Resolve and verify the homolog endpoint and cluster
         id: target
+        env:
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          EXPECTED_AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          APP_PUBLIC_BASE_URL: ${{ vars.APP_PUBLIC_BASE_URL }}
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG_B64 }}
         run: |
           set -euo pipefail
           umask 077
@@ -90,14 +95,47 @@ jobs:
           echo "RESULTS_DIR=$RUNNER_TEMP/simulation-public" >> "$GITHUB_ENV"
           [[ -n "$AWS_ACCESS_KEY_ID" && -n "$AWS_SECRET_ACCESS_KEY" && -n "$AWS_SESSION_TOKEN" ]]
           [[ -n "$APP_SEED_ADMIN_PASSWORD" ]]
-          [[ "$AWS_REGION" == us-east-1 ]]
           account_id="$(aws sts get-caller-identity --query Account --output text)"
-          [[ "$account_id" == 630266487412 ]] || { echo 'Conta AWS inesperada.' >&2; exit 1; }
-          endpoint="$(aws apigatewayv2 get-apis --query "Items[?Name=='oficina-homolog'].ApiEndpoint | [0]" --output text)"
-          [[ "$endpoint" =~ ^https://[a-z0-9]+\.execute-api\.us-east-1\.amazonaws\.com$ ]]
+          [[ -n "$EXPECTED_AWS_ACCOUNT_ID" ]] || { echo 'Variable AWS_ACCOUNT_ID ausente.' >&2; exit 1; }
+          [[ "$account_id" == "$EXPECTED_AWS_ACCOUNT_ID" ]] || { echo 'Conta AWS inesperada.' >&2; exit 1; }
+          endpoint="$APP_PUBLIC_BASE_URL"
+          if [[ -z "$endpoint" ]]; then
+            [[ -n "$TF_STATE_BUCKET" ]] || { echo 'Variable TF_STATE_BUCKET ausente.' >&2; exit 1; }
+            state_file="$RUNNER_TEMP/k8s.tfstate"
+            aws s3 cp "s3://$TF_STATE_BUCKET/oficina-infra-k8s/terraform.tfstate" "$state_file" --only-show-errors
+            endpoint="$(jq -er '.outputs.api_gateway_urls.value.homolog' "$state_file")"
+          fi
+          [[ "$endpoint" =~ ^https://[a-z0-9]+\.execute-api\."$AWS_REGION"\.amazonaws\.com$ ]]
           echo "GATEWAY_URL=$endpoint" >> "$GITHUB_ENV"
-          aws eks update-kubeconfig --name oficina --region "$AWS_REGION" >/dev/null
+          if [[ -n "$KUBE_CONFIG_B64" ]]; then
+            (umask 077 && base64 --decode <<<"$KUBE_CONFIG_B64" > "$KUBECONFIG")
+          else
+            aws eks update-kubeconfig --name oficina --region "$AWS_REGION" >/dev/null
+          fi
           kubectl rollout status deployment/oficina-mecanica --namespace homolog --timeout=90s
+      - name: Diagnose homolog availability without exposing secrets
+        if: failure() && steps.target.outcome == 'failure'
+        run: |
+          nodegroups="$(aws eks list-nodegroups --cluster-name oficina --region "$AWS_REGION" --query 'nodegroups[]' --output text 2>/dev/null || true)"
+          for nodegroup in $nodegroups; do
+            aws eks describe-nodegroup --cluster-name oficina --nodegroup-name "$nodegroup" \
+              --region "$AWS_REGION" \
+              --query 'nodegroup.{name:nodegroupName,status:status,health:health.issues,scaling:scalingConfig,instances:instanceTypes}' \
+              --output json || true
+          done
+          kubectl get deployments,pods,services --namespace homolog -o wide || true
+          kubectl get pods --namespace homolog -o json | jq -c '.items[] | {
+            name: .metadata.name,
+            phase: .status.phase,
+            node: .spec.nodeName,
+            conditions: [.status.conditions[]? | {type, status, reason, message}],
+            containers: [.status.containerStatuses[]? | {
+              name, ready, restartCount,
+              waiting: .state.waiting.reason,
+              waitingMessage: .state.waiting.message
+            }]
+          }' || true
+          kubectl get events --namespace homolog --sort-by=.lastTimestamp | tail -30 || true
       - name: Seed API records, run bounded traffic and observe HPA
         id: simulation
         run: python3 infra/scripts/homolog-simulation.py

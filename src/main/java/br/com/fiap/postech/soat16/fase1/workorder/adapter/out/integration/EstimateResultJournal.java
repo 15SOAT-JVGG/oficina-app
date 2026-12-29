@@ -168,8 +168,8 @@ public class EstimateResultJournal implements EstimateReservationResultPort {
                             + switch (event.type()) {
                                 case "parts.reserved" -> "AND reservation_status = 'REQUESTED' "
                                         + "AND reservation_request_event_id = :causationId";
-                                case "estimate.cancelled" -> "AND reservation_status = 'REQUESTED' "
-                                        + "AND reservation_request_event_id = :causationId";
+                                // A causa é o parts.reservation-failed do Execution, que a OS não recebe.
+                                case "estimate.cancelled" -> "AND reservation_status = 'REQUESTED'";
                                 case "estimate.sent-to-customer" -> "AND reservation_status = 'RESERVED' "
                                         + "AND reservation_event_id = :causationId AND decision_status IS NULL";
                                 case "execution.enqueued", "parts.released" -> "AND reservation_status = 'RESERVED' "
@@ -188,7 +188,7 @@ public class EstimateResultJournal implements EstimateReservationResultPort {
                     if ("estimate.cancelled".equals(event.type())) {
                         query.setParameter("code", event.code()).setParameter("reason", event.reason());
                     }
-                    if ("parts.reserved".equals(event.type()) || "estimate.cancelled".equals(event.type())
+                    if ("parts.reserved".equals(event.type())
                             || "estimate.sent-to-customer".equals(event.type())
                             || "execution.failed".equals(event.type())) {
                         query.setParameter("causationId", event.causationId());

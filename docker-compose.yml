@@ -13,6 +13,9 @@
 #   - API .............. http://localhost:8080
 #   - Swagger UI ....... http://localhost:8080/q/swagger-ui
 #   - Login ............ admin / admin123   (POST /v1/auth/login)
+#   - E-mails .......... http://localhost:8025   (links de aprovação e recusa do orçamento)
+#
+# O pagamento é simulado: APP_PAYMENT_FAKE_OUTCOME=APPROVED (padrão), DECLINED ou TIMEOUT.
 
 services:
 
@@ -102,7 +105,7 @@ services:
 
   execution:
     build:
-      context: ../oficina-execution
+      context: ${EXECUTION_SOURCE:-../oficina-execution}
       dockerfile: Dockerfile
     image: oficina-execution:local
     depends_on:
@@ -142,9 +145,9 @@ services:
     volumes:
       - ./infra/localstack/setup-events.sh:/etc/localstack/init/ready.d/setup-events.sh:ro
       - ./infra/localstack/setup-execution-events.sh:/etc/localstack/init/ready.d/setup-execution-events.sh:ro
-      - ../oficina-execution/infra/localstack-init.sh:/etc/localstack/init/ready.d/00-setup-execution-dynamodb.sh:ro
+      - ${EXECUTION_SOURCE:-../oficina-execution}/infra/localstack-init.sh:/etc/localstack/init/ready.d/00-setup-execution-dynamodb.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "test -f /tmp/oficina-events-ready && test -f /tmp/execution-localstack-ready"]
+      test: ["CMD-SHELL", "test -f /tmp/oficina-events-ready && test -f /tmp/oficina-execution-events-ready"]
       interval: 5s
       timeout: 3s
       retries: 30
@@ -171,6 +174,9 @@ services:
     build:
       context: ${BILLING_SOURCE:-../oficina-billing}
       dockerfile: infra/docker/Dockerfile
+      args:
+        # Liga o gateway de pagamento falso; as imagens de deploy usam o perfil prod.
+        QUARKUS_BUILD_PROFILE: local
     image: oficina-billing:local
     depends_on:
       billing-postgres:
@@ -179,6 +185,8 @@ services:
         condition: service_completed_successfully
       localstack:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     volumes:
       - jwt_keys:/etc/jwt:ro
     environment:
@@ -193,8 +201,21 @@ services:
       APP_EVENTS_AWS_ENDPOINT: http://localstack:4566
       APP_EVENTS_AWS_SQS_QUEUE_URL: http://localstack:4566/queue/us-east-1/000000000000/billing-events.fifo
       APP_EVENTS_AWS_SNS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:billing-events.fifo
+      APP_PAYMENT_SQS_QUEUE_URL: http://localstack:4566/queue/us-east-1/000000000000/billing-payment-events.fifo
+      APP_PAYMENT_FAKE_OUTCOME: ${APP_PAYMENT_FAKE_OUTCOME:-APPROVED}
+      # Chave de 256 bits só para uso local, em Base64.
+      ESTIMATE_DECISION_TOKEN_SECRET: ${ESTIMATE_DECISION_TOKEN_SECRET:-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
       AWS_ACCESS_KEY_ID: test
       AWS_SECRET_ACCESS_KEY: test
+    networks:
+      - oficina_mecanica_net
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "8025:8025"
     networks:
       - oficina_mecanica_net
 

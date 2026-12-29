@@ -24,6 +24,10 @@ on:
     branches: [main, homolog, production, codex/fase4-issue-111, codex/fase4-issue-116]
     types: [opened, synchronize, reopened]
 
+  # A análise da main é a que aparece no painel público do SonarCloud.
+  push:
+    branches: [main]
+
 permissions:
   contents: read
 
@@ -122,7 +126,6 @@ jobs:
   # continua ativo e este job também aplica o mínimo de 85% de cobertura nova.
   sonar:
     name: SonarCloud (quality gate >=85%)
-    if: ${{ github.event_name == 'pull_request' }}
     needs: [build]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -168,6 +171,8 @@ jobs:
             -Dsonar.organization="$SONAR_ORGANIZATION" \
             -Dsonar.token="$SONAR_TOKEN" \
             -Dsonar.qualitygate.wait=true
+          # Cobertura de código novo só existe em PR.
+          [[ -n "$PR_NUMBER" ]] || exit 0
           sonar_auth="$(printf '%s:' "$SONAR_TOKEN" | base64 --wrap=0)"
           response="$(curl --fail --silent --show-error --retry 3 --header "Authorization: Basic $sonar_auth" \
             "https://sonarcloud.io/api/measures/component?component=${SONAR_PROJECT_KEY}&metricKeys=new_coverage,new_lines_to_cover&pullRequest=${PR_NUMBER}")"

@@ -18,6 +18,7 @@ da ordem. Nenhum serviço consulta o banco de outro.
 | `execution.failed` | Execution | OS | Marca em revisão manual uma OS em `IN_PROGRESS`; não cancela nem conclui o serviço. O evento exige `estimateId`, `code` e `reason`, e sua causa deve ser o evento `execution.enqueued` correspondente. |
 | `billing.charge-issued` | Billing | OS | Projeta cobrança pendente após `execution.completed`; confirma OS, saga, correlação, orçamento, valor e moeda. |
 | `payment.confirmed` | Billing | OS | Libera entrega após a cobrança emitida correspondente; `causationId` referencia o `billing.charge-issued`. |
+| `payment.declined` | Billing | OS | Registra o pagamento recusado; a OS continua concluída e a entrega, bloqueada. `causationId` referencia o `billing.charge-issued`. |
 | `parts.released` | Execution | OS | Confirma a liberação: `CUSTOMER_REJECTION` conclui a OS com motivo público `recusa`; `ESTIMATE_EXPIRED` conclui com motivo público `expiração`. |
 
 O envelope de todo evento tem `eventId`, `type`, `version`, `sagaId`, `correlationId`, `causationId`, `workOrderId`,
@@ -27,6 +28,7 @@ falham sem ACK para que a fila os retente. Um evento com projeção existente, m
 não altera a OS.
 
 `execution.enqueued` e `parts.released` têm `causationId` não nulo, mas a OS não consome os eventos Billing
-`estimate.approved`/`estimate.rejected` e portanto não consegue comparar esse ID remoto com sua inbox. Para esses
+`estimate.approved`/`estimate.rejected` e portanto não consegue comparar esse ID remoto com sua inbox. O mesmo vale para
+`estimate.cancelled`, causado pelo `parts.reservation-failed` do Execution. Para esses
 resultados, a OS valida envelope, saga, correlação, OS, orçamento, reserva e estado prévio. O gateway mantém o tracking
 público no OS e encaminha as rotas de decisão para Billing e as rotas de fila, mão de obra e encerramento para Execution.
