@@ -271,6 +271,21 @@ def rejected_estimate(workshop):
     check(workshop.stock(part) == 10, "a recusa deveria devolver as peças ao estoque")
 
 
+def service_down(workshop):
+    part = workshop.part("Bateria", stock=10)
+    compose("stop", "execution")
+    try:
+        order = Order(workshop, part)
+        wait("pedido de reserva parado na fila", lambda: (bool(depth := queue_depth("execution-events")), depth))
+        order.expect(status="DIAGNOSIS")
+    finally:
+        compose("start", "execution")
+        compose("restart", "gateway")
+    workshop.wait_ready()
+    order.finish_with_payment("CONFIRMED")
+    check(workshop.stock(part) == 8, "a retomada deveria reservar as peças uma única vez")
+
+
 def declined_payment(workshop):
     compose("up", "-d", "--no-build", "--force-recreate", "--no-deps", "billing", outcome="DECLINED")
     # O nginx resolve o endereço do Billing só ao iniciar.
@@ -287,6 +302,7 @@ SCENARIOS = (
     ("Aprovação, execução, pagamento e entrega", approved_payment),
     ("Falta de peça mantém a OS em diagnóstico", missing_part),
     ("Recusa do cliente libera a reserva e cancela a OS", rejected_estimate),
+    ("Execution fora do ar no meio da Saga e retomada", service_down),
     ("Pagamento recusado bloqueia a entrega", declined_payment),
 )
 

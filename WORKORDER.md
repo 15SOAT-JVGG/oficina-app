@@ -1,10 +1,8 @@
 # Fluxo da Ordem de Serviço (Work Order)
 
-Este documento mantém o histórico do ciclo de vida original da **ordem de serviço**. A transição da
-#109 mudou o contrato: veja a seção [Integração de abertura OS → Billing](README.md#integração-de-abertura-os--billing-transição-da-issue-109)
-para o comportamento vigente. As operações de orçamento, estoque e execução descritas adiante estão
-desativadas e respondem `503 LEGACY_FLOW_UNAVAILABLE` até as integrações com Billing e Execution
-serem concluídas. Para detalhes de autenticação e execução local, veja o [README.md](README.md).
+Este documento descreve o ciclo de vida da **ordem de serviço**. Na Fase 4, orçamento e decisão pertencem ao Billing,
+e estoque e execução, ao Execution: onde o texto abaixo fala em reserva ou aprovação na mesma transação, vale a
+[Saga por eventos](README.md#saga-coreografada). Para autenticação e execução local, veja o [README.md](README.md).
 
 ---
 

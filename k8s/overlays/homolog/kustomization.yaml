@@ -8,3 +8,13 @@ namespace: homolog
 
 resources:
   - ../../base
+
+# Homologação guarda todos os traces: com 10% a Saga demonstrada quase nunca apareceria inteira.
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: oficina-mecanica-config
+      data:
+        OTEL_TRACES_SAMPLER_ARG: "1.0"

@@ -15,7 +15,6 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.WorkOrder
 import br.com.fiap.postech.soat16.fase1.workorder.domain.model.integration.EstimateProjection;
 
 import io.opentelemetry.api.trace.Span;
-import io.opentelemetry.api.trace.SpanContext;
 import io.quarkus.hibernate.reactive.panache.Panache;
 import io.smallrye.mutiny.Uni;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +30,7 @@ public class WorkOrderEventJournal implements WorkOrderEventJournalPort, Estimat
         UUID sagaId = UUID.randomUUID();
         UUID correlationId = UUID.randomUUID();
         String payload = openingPayload(workOrderId, request, customerEmail, eventId, sagaId, correlationId);
-        String traceparent = currentTraceparent();
+        String traceparent = EventTracing.traceparent(Span.current(), null);
         return Panache.getSession().flatMap(session -> session.createNativeQuery("""
                 INSERT INTO oficina_mecanica.work_order_outbox
                     (event_id, work_order_id, event_type, payload, traceparent)
@@ -119,7 +118,7 @@ public class WorkOrderEventJournal implements WorkOrderEventJournalPort, Estimat
                                         .setParameter("eventId", eventId)
                                         .setParameter("workOrderId", workOrderId)
                                         .setParameter("payload", payload)
-                                        .setParameter("traceparent", currentTraceparent())
+                                        .setParameter("traceparent", EventTracing.traceparent(Span.current(), null))
                                         .executeUpdate()
                                         .replaceWith(EstimateSubmissionPort.Outcome.SUBMITTED);
                             });
@@ -176,13 +175,5 @@ public class WorkOrderEventJournal implements WorkOrderEventJournalPort, Estimat
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Não foi possível serializar a abertura da OS", exception);
         }
-    }
-
-    private static String currentTraceparent() {
-        SpanContext span = Span.current().getSpanContext();
-        if (!span.isValid()) {
-            return null;
-        }
-        return "00-" + span.getTraceId() + "-" + span.getSpanId() + "-" + span.getTraceFlags().asHex();
     }
 }

@@ -19,6 +19,7 @@ import br.com.fiap.postech.soat16.fase1.workorder.application.WorkOrderService;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.EstimateReservationResultPort;
 import br.com.fiap.postech.soat16.fase1.workorder.application.port.out.PaymentEventPort;
 
+import io.opentelemetry.api.OpenTelemetry;
 import io.smallrye.mutiny.Uni;
 import io.vertx.core.Vertx;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
@@ -134,7 +135,7 @@ class SqsEstimateConsumerTest {
         var journal = mock(EstimateResultJournal.class);
         var workOrders = mock(WorkOrderService.class);
         var client = mock(SqsAsyncClient.class);
-        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders);
+        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders, new EventTracing(OpenTelemetry.noop()));
         consumer.queueUrl = Optional.of("http://localhost/queue");
         consumer.client = client;
         UUID estimateId = UUID.randomUUID();
@@ -167,7 +168,7 @@ class SqsEstimateConsumerTest {
         var journal = mock(EstimateResultJournal.class);
         var workOrders = mock(WorkOrderService.class);
         var client = mock(SqsAsyncClient.class);
-        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders);
+        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders, new EventTracing(OpenTelemetry.noop()));
         consumer.queueUrl = Optional.of("http://localhost/queue");
         consumer.client = client;
         var event = new EstimateReservationResultPort.CompletionEvent(UUID.randomUUID(), UUID.randomUUID(),
@@ -202,7 +203,7 @@ class SqsEstimateConsumerTest {
         var journal = mock(EstimateResultJournal.class);
         var workOrders = mock(WorkOrderService.class);
         var client = mock(SqsAsyncClient.class);
-        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders);
+        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders, new EventTracing(OpenTelemetry.noop()));
         consumer.queueUrl = Optional.of("http://localhost/queue");
         consumer.client = client;
         UUID estimateId = UUID.randomUUID();
@@ -238,7 +239,7 @@ class SqsEstimateConsumerTest {
         var journal = mock(EstimateResultJournal.class);
         var workOrders = mock(WorkOrderService.class);
         var client = mock(SqsAsyncClient.class);
-        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders);
+        var consumer = new SqsEstimateConsumer(decoder, journal, workOrders, new EventTracing(OpenTelemetry.noop()));
         consumer.queueUrl = Optional.of("http://localhost/queue");
         consumer.client = client;
         var event = new PaymentEventPort.Event(

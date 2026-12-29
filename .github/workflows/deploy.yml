@@ -282,11 +282,9 @@ jobs:
           bash infra/scripts/render-deploy-configmap.sh > k8s/overlays/$NAMESPACE/configmap-patch.yaml
           overlay="$GITHUB_WORKSPACE/k8s/overlays/$NAMESPACE"
           trap 'rm -f "$overlay/configmap-patch.yaml" "$overlay/servicemonitor.yaml"; git checkout -- "$overlay/kustomization.yaml"' EXIT
-          cat >> k8s/overlays/$NAMESPACE/kustomization.yaml <<'KUSTOMIZATION'
-          patches:
-            - path: configmap-patch.yaml
-          KUSTOMIZATION
           cd "$overlay"
+          # O overlay pode já ter patches próprios; acrescentar texto duplicaria a chave.
+          kustomize edit add patch --path configmap-patch.yaml
           deployed_image="$(kubectl get deploy/oficina-mecanica --namespace "$NAMESPACE" \
             -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)"
           kustomize edit set image "oficina-mecanica=$ECR_REPOSITORY_URL:$IMAGE_TAG"
